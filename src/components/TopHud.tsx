@@ -1,6 +1,7 @@
 import React from 'react';
 import {
   Award,
+  BarChart3,
   CheckCircle2,
   ClipboardList,
   Compass,
@@ -126,6 +127,16 @@ export const TopHud: React.FC<TopHudProps> = ({
           >
             <Award className="h-4 w-4 text-[#F5C451]" />
             <span className="hidden md:inline">Milestones</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onOpenModal('stats')}
+            className="flex min-h-[40px] items-center gap-1.5 rounded-lg bg-[#13243E] hover:bg-[#1B3152] px-2.5 sm:px-3 text-xs font-semibold text-slate-100 transition-colors cursor-pointer whitespace-nowrap"
+            aria-label="Statistics Dashboard"
+          >
+            <BarChart3 className="h-4 w-4 text-[#F5C451]" />
+            <span className="hidden md:inline">Stats</span>
           </button>
 
           <button

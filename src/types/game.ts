@@ -4,7 +4,9 @@ export type BuildingType =
   | 'restaurant'
   | 'office'
   | 'supermarket'
-  | 'hotel';
+  | 'hotel'
+  | 'tech_campus'
+  | 'landmark_tower';
 
 export type BuildingCategory = 'Commercial' | 'Residential' | 'Hospitality' | 'Corporate';
 
@@ -21,7 +23,7 @@ export interface BuildingCatalogItem {
   vaultCapacity: number; // Max uncollected coins stored at level 1
   maxLevel: number;
   populationBonus: number;
-  synergyBonusPct: number; // Commercial synergy bonus if residential
+  synergyBonusPct: number; // Commercial synergy bonus
   accentHex: string;
   xpOnBuild: number;
 }
@@ -34,7 +36,7 @@ export interface PlotDefinition {
   worldX: number;
   worldZ: number;
   district: 'North Quarter' | 'East Avenue' | 'South Promenade' | 'West Terrace';
-  facingAngle: number; // Y rotation so entrances face the nearest road
+  facingAngle: number;
 }
 
 export interface PlacedBuilding {
@@ -44,7 +46,7 @@ export interface PlacedBuilding {
   level: number;
   builtAt: number;
   storedRevenue: number;
-  cycleProgress: number; // 0 to 1
+  cycleProgress: number;
   totalEarned: number;
 }
 
@@ -65,6 +67,31 @@ export interface MissionDefinition {
   targetValue: number;
 }
 
+export interface DailyMissionDefinition {
+  id: string;
+  title: string;
+  description: string;
+  rewardCoins: number;
+  rewardXp: number;
+  metric: 'actions' | 'collections' | 'coinsEarned';
+  targetValue: number;
+}
+
+export interface DailyProgressState {
+  dateKey: string; // YYYY-MM-DD
+  actions: number; // constructions + upgrades today
+  collections: number; // vault collections today
+  coinsEarned: number; // coins earned today
+  claimedIds: string[];
+}
+
+export interface CityStatisticsState {
+  totalBuildingsBuilt: number;
+  totalUpgrades: number;
+  totalSpent: number;
+  peakIncomePerSec: number;
+}
+
 export interface AchievementDefinition {
   id: string;
   title: string;
@@ -74,8 +101,8 @@ export interface AchievementDefinition {
 export interface AudioSettings {
   musicEnabled: boolean;
   sfxEnabled: boolean;
-  musicVolume: number; // 0..1
-  sfxVolume: number; // 0..1
+  musicVolume: number;
+  sfxVolume: number;
 }
 
 export interface GameSettings {
@@ -95,23 +122,16 @@ export interface SaveState {
   claimedMissions: string[];
   unlockedAchievements: string[];
   totalCollections: number;
+  daily: DailyProgressState;
+  stats: CityStatisticsState;
+  tutorialCompleted: boolean;
   audio: AudioSettings;
   settings: GameSettings;
   lastSavedAt: number;
 }
 
 export type GameScreenState = 'title' | 'playing';
-export type ActiveModal = 'none' | 'missions' | 'settings' | 'pause' | 'achievements';
-
-export interface FloatingFeedback {
-  id: string;
-  worldX: number;
-  worldY: number;
-  worldZ: number;
-  text: string;
-  tone: 'gold' | 'emerald' | 'sky';
-  createdAt: number;
-}
+export type ActiveModal = 'none' | 'missions' | 'settings' | 'pause' | 'achievements' | 'stats';
 
 export interface ToastNotice {
   id: string;

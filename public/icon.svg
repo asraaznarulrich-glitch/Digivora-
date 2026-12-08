@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="512" y2="512" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0D1F3A" />
+      <stop offset="100%" stop-color="#07101E" />
+    </linearGradient>
+    <linearGradient id="goldGrad" x1="128" y1="72" x2="384" y2="410" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FEF08A" />
+      <stop offset="45%" stop-color="#F5C451" />
+      <stop offset="100%" stop-color="#B8860B" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="108" fill="url(#bgGrad)" />
+  <rect x="20" y="20" width="472" height="472" rx="92" stroke="#D4AF37" stroke-opacity="0.35" stroke-width="6" />
+  <!-- Left Tower -->
+  <rect x="92" y="220" width="76" height="176" rx="10" fill="#183254" stroke="#D4AF37" stroke-width="8" />
+  <rect x="112" y="248" width="14" height="18" rx="2" fill="#F5C451" fill-opacity="0.85" />
+  <rect x="136" y="248" width="14" height="18" rx="2" fill="#F5C451" fill-opacity="0.85" />
+  <rect x="112" y="282" width="14" height="18" rx="2" fill="#F5C451" fill-opacity="0.85" />
+  <rect x="136" y="282" width="14" height="18" rx="2" fill="#F5C451" fill-opacity="0.85" />
+  <!-- Central Spire -->
+  <path d="M256 76L270 132H242L256 76Z" fill="url(#goldGrad)" />
+  <rect x="196" y="132" width="120" height="264" rx="12" fill="#122744" stroke="url(#goldGrad)" stroke-width="10" />
+  <rect x="220" y="168" width="22" height="26" rx="3" fill="#F5C451" />
+  <rect x="270" y="168" width="22" height="26" rx="3" fill="#F5C451" />
+  <rect x="220" y="214" width="22" height="26" rx="3" fill="#F5C451" />
+  <rect x="270" y="214" width="22" height="26" rx="3" fill="#F5C451" />
+  <rect x="220" y="260" width="22" height="26" rx="3" fill="#F5C451" />
+  <rect x="270" y="260" width="22" height="26" rx="3" fill="#F5C451" />
+  <rect x="234" y="328" width="44" height="68" rx="6" fill="url(#goldGrad)" />
+  <!-- Right Tower -->
+  <rect x="344" y="184" width="76" height="212" rx="10" fill="#183254" stroke="#D4AF37" stroke-width="8" />
+  <rect x="364" y="212" width="14" height="18" rx="2" fill="#F5C451" fill-opacity="0.85" />
+  <rect x="388" y="212" width="14" height="18" rx="2" fill="#F5C451" fill-opacity="0.85" />
+  <rect x="364" y="246" width="14" height="18" rx="2" fill="#F5C451" fill-opacity="0.85" />
+  <rect x="388" y="246" width="14" height="18" rx="2" fill="#F5C451" fill-opacity="0.85" />
+  <!-- Ground Horizon Line -->
+  <rect x="64" y="396" width="384" height="14" rx="7" fill="url(#goldGrad)" />
+</svg>

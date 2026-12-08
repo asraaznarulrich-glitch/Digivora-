@@ -1,5 +1,6 @@
 import React, { useEffect } from 'react';
 import { formatCoins } from '../services/economy';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface TitleScreenProps {
   hasExistingSave: boolean;
@@ -89,6 +90,8 @@ export const TitleScreen: React.FC<TitleScreenProps> = ({
               Start Fresh City
             </button>
           )}
+
+          <PWAInstallButton variant="title" />
         </div>
       </div>
 

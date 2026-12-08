@@ -1,11 +1,14 @@
 import {
   ACHIEVEMENTS,
   BUILDING_BY_TYPE,
+  DAILY_MISSIONS,
   MISSIONS,
   getBuildingLevelMultiplier,
   getXpForNextLevel,
 } from '../data/catalog';
 import {
+  BuildingCategory,
+  DailyMissionDefinition,
   MissionDefinition,
   PlacedBuilding,
   SaveState,
@@ -14,20 +17,27 @@ import {
 export interface CityMetrics {
   totalIncomePerSec: number;
   totalPopulation: number;
-  synergyMultiplier: number; // e.g., 1.18 means +18% commercial boost
+  synergyMultiplier: number;
   totalPendingVault: number;
   readyBuildingCount: number;
+}
+
+export interface CategoryIncomeSlice {
+  category: BuildingCategory;
+  count: number;
+  incomePerSec: number;
+  sharePct: number;
 }
 
 export function computeSynergyMultiplier(buildings: PlacedBuilding[]): number {
   let bonusPct = 0;
   for (const b of buildings) {
-    if (b.type === 'residential') {
-      const cat = BUILDING_BY_TYPE[b.type];
+    const cat = BUILDING_BY_TYPE[b.type];
+    if (cat.synergyBonusPct > 0) {
       bonusPct += cat.synergyBonusPct + (b.level - 1) * 2;
     }
   }
-  return 1 + Math.min(bonusPct, 150) / 100;
+  return 1 + Math.min(bonusPct, 220) / 100;
 }
 
 export function computeBuildingRates(
@@ -36,7 +46,8 @@ export function computeBuildingRates(
 ): { passivePerSec: number; vaultPayout: number; vaultCapacity: number } {
   const cat = BUILDING_BY_TYPE[building.type];
   const lvlMult = getBuildingLevelMultiplier(building.level);
-  const effectiveMult = building.type === 'residential' ? lvlMult : lvlMult * synergyMultiplier;
+  const effectiveMult =
+    building.type === 'residential' ? lvlMult : lvlMult * synergyMultiplier;
   return {
     passivePerSec: Math.round(cat.basePassiveIncome * effectiveMult),
     vaultPayout: Math.round(cat.baseVaultPayout * effectiveMult),
@@ -71,6 +82,35 @@ export function computeCityMetrics(buildings: PlacedBuilding[]): CityMetrics {
     totalPendingVault,
     readyBuildingCount,
   };
+}
+
+export function computeCategoryBreakdown(
+  buildings: PlacedBuilding[],
+  synergyMultiplier: number,
+): CategoryIncomeSlice[] {
+  const categories: BuildingCategory[] = ['Commercial', 'Residential', 'Hospitality', 'Corporate'];
+  const totals = new Map<BuildingCategory, { count: number; income: number }>();
+  categories.forEach((c) => totals.set(c, { count: 0, income: 0 }));
+
+  let grandTotal = 0;
+  for (const b of buildings) {
+    const cat = BUILDING_BY_TYPE[b.type];
+    const rates = computeBuildingRates(b, synergyMultiplier);
+    const entry = totals.get(cat.category)!;
+    entry.count += 1;
+    entry.income += rates.passivePerSec;
+    grandTotal += rates.passivePerSec;
+  }
+
+  return categories.map((category) => {
+    const entry = totals.get(category)!;
+    return {
+      category,
+      count: entry.count,
+      incomePerSec: entry.income,
+      sharePct: grandTotal > 0 ? Math.round((entry.income / grandTotal) * 100) : 0,
+    };
+  });
 }
 
 export function applyXpAndLevelUp(
@@ -133,7 +173,21 @@ export function getMissionProgress(
   };
 }
 
-export function evaluateNewAchievements(state: SaveState): string[] {
+export function getDailyMissionProgress(
+  dailyMission: DailyMissionDefinition,
+  state: SaveState,
+): { current: number; target: number; completed: boolean; claimed: boolean } {
+  const claimed = state.daily.claimedIds.includes(dailyMission.id);
+  const rawVal = state.daily[dailyMission.metric];
+  return {
+    current: Math.min(Math.floor(rawVal), dailyMission.targetValue),
+    target: dailyMission.targetValue,
+    completed: rawVal >= dailyMission.targetValue,
+    claimed,
+  };
+}
+
+export function evaluateNewAchievements(state: SaveState, incomePerSec = 0): string[] {
   const newlyUnlocked: string[] = [];
   const has = (id: string) => state.unlockedAchievements.includes(id);
 
@@ -149,11 +203,23 @@ export function evaluateNewAchievements(state: SaveState): string[] {
   if (!has('ach_treasury') && state.totalCoinsEarned >= 50000) {
     newlyUnlocked.push('ach_treasury');
   }
+  if (!has('ach_tycoon_250k') && state.totalCoinsEarned >= 250000) {
+    newlyUnlocked.push('ach_tycoon_250k');
+  }
+  if (!has('ach_income_1k') && incomePerSec >= 1000) {
+    newlyUnlocked.push('ach_income_1k');
+  }
   if (!has('ach_district') && state.buildings.length >= 10) {
     newlyUnlocked.push('ach_district');
   }
   if (!has('ach_full_city') && state.buildings.length >= 16) {
     newlyUnlocked.push('ach_full_city');
+  }
+  if (!has('ach_tech') && state.buildings.some((b) => b.type === 'tech_campus')) {
+    newlyUnlocked.push('ach_tech');
+  }
+  if (!has('ach_spire') && state.buildings.some((b) => b.type === 'landmark_tower')) {
+    newlyUnlocked.push('ach_spire');
   }
 
   return newlyUnlocked.filter((id) => ACHIEVEMENTS.some((a) => a.id === id));
@@ -163,6 +229,12 @@ export function countClaimableMissions(state: SaveState, incomePerSec: number): 
   let count = 0;
   for (const m of MISSIONS) {
     const prog = getMissionProgress(m, state, incomePerSec);
+    if (prog.completed && !prog.claimed) {
+      count += 1;
+    }
+  }
+  for (const dm of DAILY_MISSIONS) {
+    const prog = getDailyMissionProgress(dm, state);
     if (prog.completed && !prog.claimed) {
       count += 1;
     }

@@ -3,12 +3,15 @@ import { BuildDock } from './components/BuildDock';
 import { BuildingInspector } from './components/BuildingInspector';
 import { CityViewport, CityViewportHandle } from './components/CityViewport';
 import { ManagementModals } from './components/ManagementModals';
+import { OfflineIndicator } from './components/PWAInstallButton';
 import { TitleScreen } from './components/TitleScreen';
 import { TopHud } from './components/TopHud';
+import { TutorialOverlay } from './components/TutorialOverlay';
 import {
   ACHIEVEMENTS,
   BUILDING_BY_TYPE,
   BUILDING_CATALOG,
+  DAILY_MISSIONS,
   MISSIONS,
   getSellRefund,
   getUpgradeCost,
@@ -22,13 +25,18 @@ import {
   countClaimableMissions,
   evaluateNewAchievements,
   formatCoins,
+  getDailyMissionProgress,
   getMissionProgress,
 } from './services/economy';
 import {
   clearSaveState,
   createInitialSaveState,
+  exportSaveBackupJson,
+  getTodayDateKey,
+  importSaveBackupJson,
   loadSaveState,
   persistSaveState,
+  refreshDailyIfNeeded,
 } from './services/storage';
 import {
   ActiveModal,
@@ -52,6 +60,7 @@ export default function App() {
   const [selectedPlotId, setSelectedPlotId] = useState<string | null>(null);
   const [selectedBlueprint, setSelectedBlueprint] = useState<BuildingType | null>(null);
   const [dockCollapsed, setDockCollapsed] = useState(false);
+  const [tutorialStep, setTutorialStep] = useState(0);
   const [saveStatus, setSaveStatus] = useState<'saved' | 'saving'>('saved');
   const [toasts, setToasts] = useState<ToastNotice[]>([]);
 
@@ -107,13 +116,22 @@ export default function App() {
     window.setTimeout(() => setSaveStatus('saved'), 320);
   }, []);
 
-  // Periodic auto-save every 4 seconds during active play
+  // Periodic auto-save + immediate flush on mobile tab switch / pagehide
   useEffect(() => {
     if (screenState !== 'playing') return;
-    const timer = window.setInterval(() => {
-      persistSaveState(saveStateRef.current);
-    }, 4000);
-    return () => window.clearInterval(timer);
+    const flush = () => persistSaveState(saveStateRef.current);
+    const onVisChange = () => {
+      if (document.hidden) flush();
+    };
+    const timer = window.setInterval(flush, 4000);
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', onVisChange);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', onVisChange);
+      flush();
+    };
   }, [screenState]);
 
   // Passive Income + Vault Generation Tick (250ms cadence)
@@ -128,14 +146,17 @@ export default function App() {
 
       setSaveState((prev) => {
         if (prev.buildings.length === 0) return prev;
+        const baseDaily = refreshDailyIfNeeded(prev.daily);
         const synergy = computeSynergyMultiplier(prev.buildings);
         let passiveDelta = 0;
+        let currentIncomePerSec = 0;
         let autoCollectedCoins = 0;
         let autoCollectedCount = 0;
 
         const nextBuildings = prev.buildings.map((b) => {
           const cat = BUILDING_BY_TYPE[b.type];
           const rates = computeBuildingRates(b, synergy);
+          currentIncomePerSec += rates.passivePerSec;
           passiveDelta += rates.passivePerSec * dt;
 
           const vaultRatePerSec = rates.vaultPayout / cat.vaultCycleSeconds;
@@ -144,11 +165,12 @@ export default function App() {
           let earned = b.totalEarned + rates.passivePerSec * dt;
 
           if (prev.settings.autoCollect && stored >= rates.vaultCapacity) {
-            autoCollectedCoins += Math.floor(stored);
-            earned += Math.floor(stored);
+            const amt = Math.floor(stored);
+            autoCollectedCoins += amt;
+            earned += amt;
             stored = 0;
             autoCollectedCount += 1;
-            viewportRef.current?.spawnCoinBurst(b.plotId);
+            viewportRef.current?.spawnCoinBurst(b.plotId, `+${formatCoins(amt)}`);
           }
 
           return {
@@ -165,10 +187,19 @@ export default function App() {
           balance: prev.balance + totalDelta,
           totalCoinsEarned: prev.totalCoinsEarned + totalDelta,
           totalCollections: prev.totalCollections + autoCollectedCount,
+          daily: {
+            ...baseDaily,
+            collections: baseDaily.collections + autoCollectedCount,
+            coinsEarned: baseDaily.coinsEarned + totalDelta,
+          },
+          stats: {
+            ...prev.stats,
+            peakIncomePerSec: Math.max(prev.stats.peakIncomePerSec, currentIncomePerSec),
+          },
           buildings: nextBuildings,
         };
 
-        const newAchs = evaluateNewAchievements(nextState);
+        const newAchs = evaluateNewAchievements(nextState, currentIncomePerSec);
         if (newAchs.length > 0) {
           nextState.unlockedAchievements = [...nextState.unlockedAchievements, ...newAchs];
           newAchs.forEach((id) => {
@@ -225,6 +256,7 @@ export default function App() {
     setHasExistingSave(false);
     setSelectedPlotId(null);
     setSelectedBlueprint(null);
+    setTutorialStep(0);
     triggerSave(fresh);
     setScreenState('playing');
     pushToast('New City Founded', 'Starting capital: 10,000 Coins', 'info');
@@ -263,14 +295,28 @@ export default function App() {
         totalEarned: 0,
       };
 
+      const baseDaily = refreshDailyIfNeeded(current.daily);
+      const nextBuildings = [...current.buildings, newBuilding];
+      const nextIncome = computeCityMetrics(nextBuildings).totalIncomePerSec;
+
       let nextState: SaveState = {
         ...current,
         balance: current.balance - cat.cost,
-        buildings: [...current.buildings, newBuilding],
+        buildings: nextBuildings,
+        daily: {
+          ...baseDaily,
+          actions: baseDaily.actions + 1,
+        },
+        stats: {
+          ...current.stats,
+          totalBuildingsBuilt: current.stats.totalBuildingsBuilt + 1,
+          totalSpent: current.stats.totalSpent + cat.cost,
+          peakIncomePerSec: Math.max(current.stats.peakIncomePerSec, nextIncome),
+        },
       };
       nextState = applyProgression(nextState, cat.xpOnBuild);
 
-      const newAchs = evaluateNewAchievements(nextState);
+      const newAchs = evaluateNewAchievements(nextState, nextIncome);
       if (newAchs.length > 0) {
         nextState.unlockedAchievements = [...nextState.unlockedAchievements, ...newAchs];
         newAchs.forEach((id) => {
@@ -284,6 +330,9 @@ export default function App() {
       triggerSave(nextState);
       setSelectedBlueprint(null);
       setSelectedPlotId(plotId);
+      if (!current.tutorialCompleted) {
+        setTutorialStep((prev) => (prev === 0 ? 1 : prev));
+      }
       pushToast('Construction Complete', `${cat.name} built (+${cat.xpOnBuild} XP)`, 'emerald');
     },
     [applyProgression, pushToast, triggerSave],
@@ -298,21 +347,29 @@ export default function App() {
 
       const amount = Math.floor(target.storedRevenue);
       const xpGain = Math.max(8, Math.round(amount * 0.06));
+      const baseDaily = refreshDailyIfNeeded(current.daily);
+      const nextBuildings = current.buildings.map((b) =>
+        b.id === buildingId
+          ? { ...b, storedRevenue: 0, totalEarned: b.totalEarned + amount }
+          : b,
+      );
+      const currentIncome = computeCityMetrics(nextBuildings).totalIncomePerSec;
 
       let nextState: SaveState = {
         ...current,
         balance: current.balance + amount,
         totalCoinsEarned: current.totalCoinsEarned + amount,
         totalCollections: current.totalCollections + 1,
-        buildings: current.buildings.map((b) =>
-          b.id === buildingId
-            ? { ...b, storedRevenue: 0, totalEarned: b.totalEarned + amount }
-            : b,
-        ),
+        daily: {
+          ...baseDaily,
+          collections: baseDaily.collections + 1,
+          coinsEarned: baseDaily.coinsEarned + amount,
+        },
+        buildings: nextBuildings,
       };
       nextState = applyProgression(nextState, xpGain);
 
-      const newAchs = evaluateNewAchievements(nextState);
+      const newAchs = evaluateNewAchievements(nextState, currentIncome);
       if (newAchs.length > 0) {
         nextState.unlockedAchievements = [...nextState.unlockedAchievements, ...newAchs];
         newAchs.forEach((id) => {
@@ -322,9 +379,12 @@ export default function App() {
       }
 
       audioEngine.playCollect();
-      viewportRef.current?.spawnCoinBurst(target.plotId);
+      viewportRef.current?.spawnCoinBurst(target.plotId, `+${formatCoins(amount)}`);
       setSaveState(nextState);
       triggerSave(nextState);
+      if (!current.tutorialCompleted) {
+        setTutorialStep((prev) => (prev === 2 ? 3 : prev));
+      }
       pushToast('Revenue Collected', `+${formatCoins(amount)} Coins (+${xpGain} XP)`, 'gold');
     },
     [applyProgression, pushToast, triggerSave],
@@ -341,7 +401,7 @@ export default function App() {
         const amt = Math.floor(b.storedRevenue);
         totalCollected += amt;
         collectCount += 1;
-        viewportRef.current?.spawnCoinBurst(b.plotId);
+        viewportRef.current?.spawnCoinBurst(b.plotId, `+${formatCoins(amt)}`);
         return { ...b, storedRevenue: 0, totalEarned: b.totalEarned + amt };
       }
       return b;
@@ -349,17 +409,24 @@ export default function App() {
 
     if (totalCollected < 1) return;
     const xpGain = Math.max(12, Math.round(totalCollected * 0.06));
+    const baseDaily = refreshDailyIfNeeded(current.daily);
+    const currentIncome = computeCityMetrics(updatedBuildings).totalIncomePerSec;
 
     let nextState: SaveState = {
       ...current,
       balance: current.balance + totalCollected,
       totalCoinsEarned: current.totalCoinsEarned + totalCollected,
       totalCollections: current.totalCollections + collectCount,
+      daily: {
+        ...baseDaily,
+        collections: baseDaily.collections + collectCount,
+        coinsEarned: baseDaily.coinsEarned + totalCollected,
+      },
       buildings: updatedBuildings,
     };
     nextState = applyProgression(nextState, xpGain);
 
-    const newAchs = evaluateNewAchievements(nextState);
+    const newAchs = evaluateNewAchievements(nextState, currentIncome);
     if (newAchs.length > 0) {
       nextState.unlockedAchievements = [...nextState.unlockedAchievements, ...newAchs];
       newAchs.forEach((id) => {
@@ -371,6 +438,9 @@ export default function App() {
     audioEngine.playCollect();
     setSaveState(nextState);
     triggerSave(nextState);
+    if (!current.tutorialCompleted) {
+      setTutorialStep((prev) => (prev === 2 ? 3 : prev));
+    }
     pushToast('City Harvest Complete', `+${formatCoins(totalCollected)} Coins collected`, 'gold');
   }, [applyProgression, pushToast, triggerSave]);
 
@@ -392,16 +462,30 @@ export default function App() {
       }
 
       const xpGain = Math.round(cost * 0.06);
+      const baseDaily = refreshDailyIfNeeded(current.daily);
+      const nextBuildings = current.buildings.map((b) =>
+        b.id === buildingId ? { ...b, level: b.level + 1 } : b,
+      );
+      const nextIncome = computeCityMetrics(nextBuildings).totalIncomePerSec;
+
       let nextState: SaveState = {
         ...current,
         balance: current.balance - cost,
-        buildings: current.buildings.map((b) =>
-          b.id === buildingId ? { ...b, level: b.level + 1 } : b,
-        ),
+        daily: {
+          ...baseDaily,
+          actions: baseDaily.actions + 1,
+        },
+        stats: {
+          ...current.stats,
+          totalUpgrades: current.stats.totalUpgrades + 1,
+          totalSpent: current.stats.totalSpent + cost,
+          peakIncomePerSec: Math.max(current.stats.peakIncomePerSec, nextIncome),
+        },
+        buildings: nextBuildings,
       };
       nextState = applyProgression(nextState, xpGain);
 
-      const newAchs = evaluateNewAchievements(nextState);
+      const newAchs = evaluateNewAchievements(nextState, nextIncome);
       if (newAchs.length > 0) {
         nextState.unlockedAchievements = [...nextState.unlockedAchievements, ...newAchs];
         newAchs.forEach((id) => {
@@ -453,13 +537,27 @@ export default function App() {
       const prog = getMissionProgress(mission, current, currentMetrics.totalIncomePerSec);
       if (!prog.completed) return;
 
+      const baseDaily = refreshDailyIfNeeded(current.daily);
       let nextState: SaveState = {
         ...current,
         balance: current.balance + mission.rewardCoins,
         totalCoinsEarned: current.totalCoinsEarned + mission.rewardCoins,
         claimedMissions: [...current.claimedMissions, missionId],
+        daily: {
+          ...baseDaily,
+          coinsEarned: baseDaily.coinsEarned + mission.rewardCoins,
+        },
       };
       nextState = applyProgression(nextState, mission.rewardXp);
+
+      const newAchs = evaluateNewAchievements(nextState, currentMetrics.totalIncomePerSec);
+      if (newAchs.length > 0) {
+        nextState.unlockedAchievements = [...nextState.unlockedAchievements, ...newAchs];
+        newAchs.forEach((id) => {
+          const ach = ACHIEVEMENTS.find((a) => a.id === id);
+          if (ach) pushToast('Milestone Unlocked', ach.title, 'gold');
+        });
+      }
 
       audioEngine.playLevelUp();
       setSaveState(nextState);
@@ -472,6 +570,89 @@ export default function App() {
     },
     [applyProgression, pushToast, triggerSave],
   );
+
+  const handleClaimDailyMission = useCallback(
+    (dailyId: string) => {
+      audioEngine.unlock();
+      const current = saveStateRef.current;
+      const dailyMission = DAILY_MISSIONS.find((d) => d.id === dailyId);
+      const freshDaily = refreshDailyIfNeeded(current.daily);
+      if (!dailyMission || freshDaily.claimedIds.includes(dailyId)) return;
+
+      const hydrated: SaveState = { ...current, daily: freshDaily };
+      const prog = getDailyMissionProgress(dailyMission, hydrated);
+      if (!prog.completed) return;
+
+      const currentMetrics = computeCityMetrics(current.buildings);
+      let nextState: SaveState = {
+        ...hydrated,
+        balance: hydrated.balance + dailyMission.rewardCoins,
+        totalCoinsEarned: hydrated.totalCoinsEarned + dailyMission.rewardCoins,
+        daily: {
+          ...freshDaily,
+          coinsEarned: freshDaily.coinsEarned + dailyMission.rewardCoins,
+          claimedIds: [...freshDaily.claimedIds, dailyId],
+        },
+      };
+      nextState = applyProgression(nextState, dailyMission.rewardXp);
+
+      const newAchs = evaluateNewAchievements(nextState, currentMetrics.totalIncomePerSec);
+      if (newAchs.length > 0) {
+        nextState.unlockedAchievements = [...nextState.unlockedAchievements, ...newAchs];
+        newAchs.forEach((id) => {
+          const ach = ACHIEVEMENTS.find((a) => a.id === id);
+          if (ach) pushToast('Milestone Unlocked', ach.title, 'gold');
+        });
+      }
+
+      audioEngine.playLevelUp();
+      setSaveState(nextState);
+      triggerSave(nextState);
+      pushToast(
+        'Daily Contract Claimed',
+        `+${formatCoins(dailyMission.rewardCoins)} Coins · +${dailyMission.rewardXp} XP`,
+        'gold',
+      );
+    },
+    [applyProgression, pushToast, triggerSave],
+  );
+
+  const handleTutorialNext = useCallback(() => {
+    audioEngine.unlock();
+    audioEngine.playClick();
+    if (tutorialStep >= 3) {
+      setSaveState((prev) => {
+        const next = { ...prev, tutorialCompleted: true };
+        triggerSave(next);
+        return next;
+      });
+      pushToast('Guide Complete', 'Your city awaits your leadership!', 'emerald');
+    } else {
+      setTutorialStep((s) => s + 1);
+    }
+  }, [tutorialStep, pushToast, triggerSave]);
+
+  const handleTutorialSkip = useCallback(() => {
+    audioEngine.unlock();
+    audioEngine.playClick();
+    setSaveState((prev) => {
+      const next = { ...prev, tutorialCompleted: true };
+      triggerSave(next);
+      return next;
+    });
+  }, [triggerSave]);
+
+  const handleReplayTutorial = useCallback(() => {
+    audioEngine.unlock();
+    audioEngine.playClick();
+    setActiveModal('none');
+    setTutorialStep(0);
+    setSaveState((prev) => {
+      const next = { ...prev, tutorialCompleted: false };
+      triggerSave(next);
+      return next;
+    });
+  }, [triggerSave]);
 
   const handleSelectPlot = useCallback(
     (plotId: string | null) => {
@@ -533,6 +714,43 @@ export default function App() {
     });
   }, [handleUpdateAudio]);
 
+  const handleExportSave = useCallback(() => {
+    audioEngine.unlock();
+    audioEngine.playClick();
+    const json = exportSaveBackupJson(saveStateRef.current);
+    const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `digivora-tycoon-backup-${getTodayDateKey()}.json`;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    URL.revokeObjectURL(url);
+    pushToast('Backup Exported', 'Signed city save downloaded as JSON.', 'emerald');
+  }, [pushToast]);
+
+  const handleImportSave = useCallback(
+    (rawJson: string) => {
+      audioEngine.unlock();
+      const result = importSaveBackupJson(rawJson);
+      if (!result.state) {
+        audioEngine.playError();
+        pushToast('Import Rejected', result.error || 'Invalid save file.', 'info');
+        return;
+      }
+      audioEngine.updateSettings(result.state.audio);
+      setSaveState(result.state);
+      setHasExistingSave(true);
+      setSelectedPlotId(null);
+      setSelectedBlueprint(null);
+      setActiveModal('none');
+      viewportRef.current?.resetCamera();
+      pushToast('Backup Restored', 'City save verified and loaded.', 'emerald');
+    },
+    [pushToast],
+  );
+
   const handleResetCity = useCallback(() => {
     clearSaveState();
     const fresh = createInitialSaveState();
@@ -542,6 +760,7 @@ export default function App() {
     setSelectedPlotId(null);
     setSelectedBlueprint(null);
     setActiveModal('none');
+    setTutorialStep(0);
     triggerSave(fresh);
     viewportRef.current?.resetCamera();
     pushToast('City Reset', 'Fresh plot with 10,000 Coins ready.', 'info');
@@ -659,6 +878,10 @@ export default function App() {
               }
             }}
             onCollectAll={handleCollectAll}
+            onZoomIn={() => viewportRef.current?.zoomCamera(0.82)}
+            onZoomOut={() => viewportRef.current?.zoomCamera(1.22)}
+            onRotateLeft={() => viewportRef.current?.rotateCamera(-Math.PI / 4)}
+            onRotateRight={() => viewportRef.current?.rotateCamera(Math.PI / 4)}
           />
 
           <ManagementModals
@@ -667,12 +890,28 @@ export default function App() {
             incomePerSec={metrics.totalIncomePerSec}
             onClose={() => setActiveModal('none')}
             onClaimMission={handleClaimMission}
+            onClaimDailyMission={handleClaimDailyMission}
             onUpdateAudio={handleUpdateAudio}
             onUpdateSettings={handleUpdateSettings}
+            onReplayTutorial={handleReplayTutorial}
+            onExportSave={handleExportSave}
+            onImportSave={handleImportSave}
             onResetCity={handleResetCity}
           />
+
+          {!saveState.tutorialCompleted && activeModal === 'none' && (
+            <TutorialOverlay
+              step={tutorialStep}
+              buildingsCount={saveState.buildings.length}
+              totalCollections={saveState.totalCollections}
+              onNext={handleTutorialNext}
+              onSkip={handleTutorialSkip}
+            />
+          )}
         </>
       )}
+
+      <OfflineIndicator />
 
       {/* Non-intrusive Toast Feed */}
       <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-1.5 pointer-events-none">

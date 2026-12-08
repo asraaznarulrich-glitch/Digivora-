@@ -3,7 +3,9 @@ import { ProceduralTextures } from './textures';
 
 export interface CityMaterials {
   grass: THREE.MeshStandardMaterial;
+  parkLawn: THREE.MeshStandardMaterial;
   asphalt: THREE.MeshStandardMaterial;
+  crosswalk: THREE.MeshStandardMaterial;
   sidewalk: THREE.MeshStandardMaterial;
   plazaStone: THREE.MeshStandardMaterial;
   navyTrim: THREE.MeshStandardMaterial;
@@ -25,12 +27,19 @@ export interface CityMaterials {
   plotHover: THREE.MeshStandardMaterial;
   plotSelected: THREE.MeshStandardMaterial;
   coinGold: THREE.MeshPhysicalMaterial;
+  lampBulb: THREE.MeshStandardMaterial;
+  interiorGlow: THREE.MeshStandardMaterial;
+  cloudMat: THREE.MeshStandardMaterial;
+  scaffoldMat: THREE.MeshBasicMaterial;
+  rippleMat: THREE.MeshBasicMaterial;
+  updateNightEmissive: (nightFactor: number) => void;
   dispose: () => void;
 }
 
 export function createCityMaterials(
   textures: ProceduralTextures,
   isSoftwareGl: boolean,
+  isLowEndMobile: boolean,
 ): CityMaterials {
   const all: THREE.Material[] = [];
   const reg = <T extends THREE.Material>(m: T): T => {
@@ -46,11 +55,30 @@ export function createCityMaterials(
     }),
   );
 
+  const parkLawn = reg(
+    new THREE.MeshStandardMaterial({
+      map: textures.parkLawn,
+      roughness: 0.88,
+      metalness: 0.0,
+    }),
+  );
+
   const asphalt = reg(
     new THREE.MeshStandardMaterial({
       map: textures.asphalt,
-      roughness: 0.85,
+      roughness: 0.84,
       metalness: 0.05,
+    }),
+  );
+
+  const crosswalk = reg(
+    new THREE.MeshStandardMaterial({
+      map: textures.crosswalk,
+      roughness: 0.82,
+      metalness: 0.04,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
     }),
   );
 
@@ -73,25 +101,25 @@ export function createCityMaterials(
   const navyTrim = reg(
     new THREE.MeshStandardMaterial({
       color: 0x0f2038,
-      roughness: 0.45,
-      metalness: 0.25,
+      roughness: 0.42,
+      metalness: 0.28,
     }),
   );
 
   const goldMetal = reg(
     new THREE.MeshPhysicalMaterial({
       color: 0xd9b043,
-      roughness: 0.22,
+      roughness: 0.2,
       metalness: 0.92,
-      anisotropy: 0.75,
-      clearcoat: 0.35,
+      anisotropy: isLowEndMobile ? 0 : 0.75,
+      clearcoat: isLowEndMobile ? 0 : 0.35,
     }),
   );
 
   const brushedSteel = reg(
     new THREE.MeshStandardMaterial({
       color: 0x94a3b8,
-      roughness: 0.32,
+      roughness: 0.3,
       metalness: 0.82,
     }),
   );
@@ -115,15 +143,15 @@ export function createCityMaterials(
   const slateRoof = reg(
     new THREE.MeshStandardMaterial({
       color: 0x334155,
-      roughness: 0.62,
-      metalness: 0.15,
+      roughness: 0.6,
+      metalness: 0.16,
     }),
   );
 
   const terracotta = reg(
     new THREE.MeshStandardMaterial({
       color: 0xd97746,
-      roughness: 0.76,
+      roughness: 0.75,
       metalness: 0.04,
     }),
   );
@@ -131,15 +159,15 @@ export function createCityMaterials(
   const emeraldAccent = reg(
     new THREE.MeshStandardMaterial({
       color: 0x10b981,
-      roughness: 0.48,
-      metalness: 0.12,
+      roughness: 0.45,
+      metalness: 0.14,
     }),
   );
 
   const skyBlueAccent = reg(
     new THREE.MeshStandardMaterial({
       color: 0x0284c7,
-      roughness: 0.35,
+      roughness: 0.34,
       metalness: 0.28,
     }),
   );
@@ -147,6 +175,9 @@ export function createCityMaterials(
   const glassFacade = reg(
     new THREE.MeshStandardMaterial({
       map: textures.windowGlass,
+      emissiveMap: textures.windowGlassEmissive,
+      emissive: new THREE.Color(0xffffff),
+      emissiveIntensity: 0.15,
       roughness: 0.18,
       metalness: 0.58,
     }),
@@ -155,41 +186,46 @@ export function createCityMaterials(
   const warmFacade = reg(
     new THREE.MeshStandardMaterial({
       map: textures.windowWarm,
+      emissiveMap: textures.windowWarmEmissive,
+      emissive: new THREE.Color(0xffffff),
+      emissiveIntensity: 0.12,
       roughness: 0.65,
       metalness: 0.12,
     }),
   );
+
+  const useTransmission = !isSoftwareGl && !isLowEndMobile;
 
   const clearGlass = reg(
     new THREE.MeshPhysicalMaterial({
       color: 0x9bd1f7,
       roughness: 0.08,
       metalness: 0.1,
-      transmission: isSoftwareGl ? 0 : 0.72,
+      transmission: useTransmission ? 0.65 : 0,
       transparent: true,
-      opacity: isSoftwareGl ? 0.52 : 1.0,
+      opacity: useTransmission ? 1.0 : 0.54,
       ior: 1.5,
       thickness: 0.4,
-      clearcoat: 1.0,
+      clearcoat: isLowEndMobile ? 0 : 0.9,
     }),
   );
 
   const fountainWater = reg(
     new THREE.MeshPhysicalMaterial({
       color: 0x38bdf8,
-      roughness: 0.1,
-      metalness: 0.05,
-      transmission: isSoftwareGl ? 0 : 0.68,
+      roughness: 0.09,
+      metalness: 0.06,
+      transmission: useTransmission ? 0.62 : 0,
       transparent: true,
-      opacity: isSoftwareGl ? 0.72 : 0.92,
+      opacity: useTransmission ? 0.92 : 0.76,
       ior: 1.33,
-      clearcoat: 1.0,
+      clearcoat: isLowEndMobile ? 0 : 1.0,
     }),
   );
 
   const darkTimber = reg(
     new THREE.MeshStandardMaterial({
-      color: 0x5c3d2e,
+      color: 0x6b442a,
       roughness: 0.8,
       metalness: 0.04,
     }),
@@ -200,7 +236,7 @@ export function createCityMaterials(
       map: textures.contactShadow,
       transparent: true,
       depthWrite: false,
-      opacity: 0.55,
+      opacity: 0.52,
     }),
   );
 
@@ -239,13 +275,69 @@ export function createCityMaterials(
       emissiveIntensity: 0.35,
       roughness: 0.16,
       metalness: 0.95,
-      clearcoat: 0.6,
+      clearcoat: isLowEndMobile ? 0 : 0.5,
     }),
   );
 
+  const lampBulb = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0xfef08a,
+      emissive: 0xfbbf24,
+      emissiveIntensity: 0.45,
+      roughness: 0.25,
+    }),
+  );
+
+  const interiorGlow = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0xfef3c7,
+      emissive: 0xf59e0b,
+      emissiveIntensity: 0.25,
+      roughness: 0.3,
+    }),
+  );
+
+  const cloudMat = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0xf8fafc,
+      roughness: 0.95,
+      metalness: 0.0,
+      transparent: true,
+      opacity: 0.88,
+    }),
+  );
+
+  const scaffoldMat = reg(
+    new THREE.MeshBasicMaterial({
+      color: 0xf5c451,
+      wireframe: true,
+      transparent: true,
+      opacity: 0.72,
+    }),
+  );
+
+  const rippleMat = reg(
+    new THREE.MeshBasicMaterial({
+      map: textures.rippleRing,
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.9,
+    }),
+  );
+
+  const updateNightEmissive = (nightFactor: number) => {
+    const clamped = THREE.MathUtils.clamp(nightFactor, 0, 1);
+    glassFacade.emissiveIntensity = 0.12 + clamped * 1.15;
+    warmFacade.emissiveIntensity = 0.1 + clamped * 1.1;
+    lampBulb.emissiveIntensity = 0.35 + clamped * 1.85;
+    interiorGlow.emissiveIntensity = 0.2 + clamped * 1.25;
+  };
+
   return {
     grass,
+    parkLawn,
     asphalt,
+    crosswalk,
     sidewalk,
     plazaStone,
     navyTrim,
@@ -267,6 +359,12 @@ export function createCityMaterials(
     plotHover,
     plotSelected,
     coinGold,
+    lampBulb,
+    interiorGlow,
+    cloudMat,
+    scaffoldMat,
+    rippleMat,
+    updateNightEmissive,
     dispose: () => {
       all.forEach((m) => m.dispose());
     },

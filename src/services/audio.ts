@@ -6,11 +6,25 @@ class TycoonAudioEngine {
   private sfxGain: GainNode | null = null;
   private musicTimer: number | null = null;
   private stepIndex = 0;
+  private visibilityBound = false;
   private settings: AudioSettings = {
     musicEnabled: true,
     sfxEnabled: true,
     musicVolume: 0.35,
     sfxVolume: 0.65,
+  };
+
+  private handleVisibilityChange = (): void => {
+    if (!this.ctx) return;
+    if (document.hidden) {
+      if (this.ctx.state === 'running') {
+        void this.ctx.suspend();
+      }
+    } else if (this.settings.musicEnabled || this.settings.sfxEnabled) {
+      if (this.ctx.state === 'suspended') {
+        void this.ctx.resume();
+      }
+    }
   };
 
   private ensureContext(): AudioContext | null {
@@ -25,8 +39,12 @@ class TycoonAudioEngine {
       this.sfxGain.gain.value = this.settings.sfxEnabled ? this.settings.sfxVolume : 0;
       this.musicGain.connect(this.ctx.destination);
       this.sfxGain.connect(this.ctx.destination);
+      if (!this.visibilityBound && typeof document !== 'undefined') {
+        document.addEventListener('visibilitychange', this.handleVisibilityChange);
+        this.visibilityBound = true;
+      }
     }
-    if (this.ctx.state === 'suspended') {
+    if (!document.hidden && this.ctx.state === 'suspended') {
       void this.ctx.resume();
     }
     return this.ctx;
@@ -246,6 +264,10 @@ class TycoonAudioEngine {
   }
 
   public dispose(): void {
+    if (this.visibilityBound && typeof document !== 'undefined') {
+      document.removeEventListener('visibilitychange', this.handleVisibilityChange);
+      this.visibilityBound = false;
+    }
     if (this.musicTimer !== null) {
       window.clearInterval(this.musicTimer);
       this.musicTimer = null;

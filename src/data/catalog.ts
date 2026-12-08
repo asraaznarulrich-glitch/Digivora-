@@ -2,6 +2,7 @@ import {
   AchievementDefinition,
   BuildingCatalogItem,
   BuildingType,
+  DailyMissionDefinition,
   MissionDefinition,
   PlotDefinition,
 } from '../types/game';
@@ -112,6 +113,40 @@ export const BUILDING_CATALOG: BuildingCatalogItem[] = [
     accentHex: '#EAB308',
     xpOnBuild: 1100,
   },
+  {
+    type: 'tech_campus',
+    name: 'Tech Campus',
+    category: 'Corporate',
+    description: 'Twin-pavilion R&D hub that adds skilled workforce and boosts business output by +8%.',
+    cost: 48000,
+    unlockLevel: 6,
+    basePassiveIncome: 720,
+    baseVaultPayout: 4800,
+    vaultCycleSeconds: 18,
+    vaultCapacity: 24000,
+    maxLevel: 5,
+    populationBonus: 36,
+    synergyBonusPct: 8,
+    accentHex: '#38BDF8',
+    xpOnBuild: 1850,
+  },
+  {
+    type: 'landmark_tower',
+    name: 'Digivora Spire',
+    category: 'Hospitality',
+    description: 'Iconic gilded supertall observation landmark anchoring the entire metropolis.',
+    cost: 90000,
+    unlockLevel: 7,
+    basePassiveIncome: 1450,
+    baseVaultPayout: 9600,
+    vaultCycleSeconds: 20,
+    vaultCapacity: 48000,
+    maxLevel: 5,
+    populationBonus: 0,
+    synergyBonusPct: 0,
+    accentHex: '#F5C451',
+    xpOnBuild: 3200,
+  },
 ];
 
 export const BUILDING_BY_TYPE: Record<BuildingType, BuildingCatalogItem> =
@@ -124,8 +159,6 @@ export const BUILDING_BY_TYPE: Record<BuildingType, BuildingCatalogItem> =
   );
 
 // 16 buildable city plots arranged in 4 quadrants around the Central City Plaza (0, 0).
-// Roads run along X = ±4.8, Z = ±4.8 (inner avenues) and X = ±19.4, Z = ±19.4 (outer boulevard).
-// Cardinal strips (0, ±12.1) and (±12.1, 0) form lush city parks.
 const PLOT_COORDS: Array<{
   id: string;
   gx: number;
@@ -135,25 +168,21 @@ const PLOT_COORDS: Array<{
   district: PlotDefinition['district'];
   facingAngle: number;
 }> = [
-  // North-West Quadrant
   { id: 'plot-nw-1', gx: -1, gz: -1, wx: -9.2, wz: -9.2, district: 'North Quarter', facingAngle: 0 },
   { id: 'plot-nw-2', gx: -2, gz: -1, wx: -15.0, wz: -9.2, district: 'West Terrace', facingAngle: 0 },
   { id: 'plot-nw-3', gx: -1, gz: -2, wx: -9.2, wz: -15.0, district: 'North Quarter', facingAngle: Math.PI / 2 },
   { id: 'plot-nw-4', gx: -2, gz: -2, wx: -15.0, wz: -15.0, district: 'West Terrace', facingAngle: Math.PI },
 
-  // North-East Quadrant
   { id: 'plot-ne-1', gx: 1, gz: -1, wx: 9.2, wz: -9.2, district: 'North Quarter', facingAngle: 0 },
   { id: 'plot-ne-2', gx: 2, gz: -1, wx: 15.0, wz: -9.2, district: 'East Avenue', facingAngle: 0 },
   { id: 'plot-ne-3', gx: 1, gz: -2, wx: 9.2, wz: -15.0, district: 'North Quarter', facingAngle: -Math.PI / 2 },
   { id: 'plot-ne-4', gx: 2, gz: -2, wx: 15.0, wz: -15.0, district: 'East Avenue', facingAngle: Math.PI },
 
-  // South-West Quadrant
   { id: 'plot-sw-1', gx: -1, gz: 1, wx: -9.2, wz: 9.2, district: 'South Promenade', facingAngle: Math.PI },
   { id: 'plot-sw-2', gx: -2, gz: 1, wx: -15.0, wz: 9.2, district: 'West Terrace', facingAngle: Math.PI },
   { id: 'plot-sw-3', gx: -1, gz: 2, wx: -9.2, wz: 15.0, district: 'South Promenade', facingAngle: Math.PI / 2 },
   { id: 'plot-sw-4', gx: -2, gz: 2, wx: -15.0, wz: 15.0, district: 'West Terrace', facingAngle: 0 },
 
-  // South-East Quadrant
   { id: 'plot-se-1', gx: 1, gz: 1, wx: 9.2, wz: 9.2, district: 'South Promenade', facingAngle: Math.PI },
   { id: 'plot-se-2', gx: 2, gz: 1, wx: 15.0, wz: 9.2, district: 'East Avenue', facingAngle: Math.PI },
   { id: 'plot-se-3', gx: 1, gz: 2, wx: 9.2, wz: 15.0, district: 'South Promenade', facingAngle: -Math.PI / 2 },
@@ -178,6 +207,36 @@ export const PLOT_BY_ID: Record<string, PlotDefinition> = CITY_PLOTS.reduce(
   },
   {} as Record<string, PlotDefinition>,
 );
+
+export const DAILY_MISSIONS: DailyMissionDefinition[] = [
+  {
+    id: 'daily_builder',
+    title: 'Daily Construction',
+    description: 'Construct or upgrade 2 properties today.',
+    rewardCoins: 1800,
+    rewardXp: 160,
+    metric: 'actions',
+    targetValue: 2,
+  },
+  {
+    id: 'daily_collector',
+    title: 'Daily Harvest',
+    description: 'Collect property vault revenue 5 times today.',
+    rewardCoins: 2200,
+    rewardXp: 200,
+    metric: 'collections',
+    targetValue: 5,
+  },
+  {
+    id: 'daily_revenue',
+    title: 'Daily Treasury Target',
+    description: 'Generate 6,000 Coins in city earnings today.',
+    rewardCoins: 3000,
+    rewardXp: 280,
+    metric: 'coinsEarned',
+    targetValue: 6000,
+  },
+];
 
 export const MISSIONS: MissionDefinition[] = [
   {
@@ -250,12 +309,32 @@ export const MISSIONS: MissionDefinition[] = [
   },
   {
     id: 'm_hotel',
-    title: 'Digivora Mogul',
-    description: 'Construct the flagship Grand Hotel and reach 1,000/s income.',
+    title: 'Hospitality Mogul',
+    description: 'Construct the flagship Grand Hotel.',
     rewardCoins: 16000,
     rewardXp: 1200,
     targetType: 'building_type',
     requiredBuildingType: 'hotel',
+    targetValue: 1,
+  },
+  {
+    id: 'm_tech_campus',
+    title: 'Innovation Hub',
+    description: 'Reach Level 6 and establish a Tech Campus.',
+    rewardCoins: 28000,
+    rewardXp: 1900,
+    targetType: 'building_type',
+    requiredBuildingType: 'tech_campus',
+    targetValue: 1,
+  },
+  {
+    id: 'm_landmark_spire',
+    title: 'Metropolis Crown',
+    description: 'Reach Level 7 and raise the Digivora Spire.',
+    rewardCoins: 55000,
+    rewardXp: 3200,
+    targetType: 'building_type',
+    requiredBuildingType: 'landmark_tower',
     targetValue: 1,
   },
 ];
@@ -282,6 +361,16 @@ export const ACHIEVEMENTS: AchievementDefinition[] = [
     description: 'Accumulate 50,000 Coins in total lifetime earnings.',
   },
   {
+    id: 'ach_tycoon_250k',
+    title: 'Executive Fortune',
+    description: 'Accumulate 250,000 Coins in total lifetime earnings.',
+  },
+  {
+    id: 'ach_income_1k',
+    title: 'Economic Powerhouse',
+    description: 'Achieve 1,000 Coins per second in passive city income.',
+  },
+  {
     id: 'ach_district',
     title: 'Thriving Metropolis',
     description: 'Develop at least 10 city plots simultaneously.',
@@ -291,10 +380,20 @@ export const ACHIEVEMENTS: AchievementDefinition[] = [
     title: 'Master Urbanist',
     description: 'Build on all 16 plots around the Central Plaza.',
   },
+  {
+    id: 'ach_tech',
+    title: 'Silicon Plaza',
+    description: 'Construct a Tech Campus in your city.',
+  },
+  {
+    id: 'ach_spire',
+    title: 'Skyline Legend',
+    description: 'Construct the iconic Digivora Spire landmark.',
+  },
 ];
 
 export function getXpForNextLevel(level: number): number {
-  return Math.floor(200 * Math.pow(1.65, level - 1));
+  return Math.floor(200 * Math.pow(1.62, level - 1));
 }
 
 export function getUpgradeCost(type: BuildingType, currentLevel: number): number {
