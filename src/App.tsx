@@ -9,6 +9,7 @@ import {
 import { CompanyHubModal } from './components/CompanyHubModal';
 import { DistrictInspector } from './components/DistrictInspector';
 import { ManagementModals } from './components/ManagementModals';
+import { PropertyStudioModal } from './components/PropertyStudioModal';
 import { OfflineIndicator } from './components/PWAInstallButton';
 import { TitleScreen } from './components/TitleScreen';
 import { TopHud } from './components/TopHud';
@@ -167,6 +168,7 @@ export default function App() {
   const [tutorialStep, setTutorialStep] = useState(0);
   const [saveStatus, setSaveStatus] = useState<'saved' | 'saving'>('saved');
   const [toasts, setToasts] = useState<ToastNotice[]>([]);
+  const [studioProjectId, setStudioProjectId] = useState<string | null>(null);
 
   const saveStateRef = useRef(saveState);
   saveStateRef.current = saveState;
@@ -1124,6 +1126,29 @@ export default function App() {
     [triggerSave],
   );
 
+  const handleStudioPurchase = useCallback((projectId: string, amount: number, label: string): boolean => {
+    if (!Number.isFinite(amount) || amount <= 0 || !acquireTxLock(`studio_${projectId}_${label}`, 250)) return false;
+    const current = saveStateRef.current;
+    const project = current.projects.find((p) => p.id === projectId);
+    const cost = Math.round(amount);
+    if (!project || project.status !== 'completed' || current.balance < cost) return false;
+    const log = appendFinanceRecord(current.financeSummary, current.financeLedger, 'materiaux', label, -cost);
+    const next: SaveState = {
+      ...current,
+      balance: current.balance - cost,
+      projects: current.projects.map((p) => p.id === projectId
+        ? { ...p, totalBudget: p.totalBudget + cost, paidBudget: p.paidBudget + cost }
+        : p),
+      financeSummary: log.financeSummary,
+      financeLedger: log.financeLedger,
+      stats: { ...current.stats, totalConstructionSpent: current.stats.totalConstructionSpent + cost },
+    };
+    setSaveState(next);
+    triggerSave(next);
+    pushToast('Aménagement acheté', `-${formatCoins(cost)} Coins · ${label}`, 'emerald');
+    return true;
+  }, [acquireTxLock, pushToast, triggerSave]);
+
   const handleRefurbishProject = useCallback(
     (projectId: string, patch: Partial<PropertyCustomization>) => {
       if (!acquireTxLock(`refurb_${projectId}`, 250)) return;
@@ -2056,6 +2081,16 @@ export default function App() {
             onNegotiateOffer={handleNegotiateOffer}
           />
 
+          {selectedProject?.status === 'completed' && (
+            <button
+              type="button"
+              onClick={() => setStudioProjectId(selectedProject.id)}
+              className="fixed bottom-24 left-3 z-30 flex min-h-11 items-center gap-2 rounded-xl border border-[#D4AF37]/70 bg-[#0A1628] px-4 text-xs font-extrabold text-[#F5C451] shadow-xl hover:bg-[#142744]"
+            >
+              <span>✦</span> Studio déco 3D
+            </button>
+          )}
+
           {!selectedPlotId && (
             <DistrictInspector
               districtId={selectedDistrictId}
@@ -2190,6 +2225,20 @@ export default function App() {
           )}
         </>
       )}
+
+      {studioProjectId && (() => {
+        const studioProject = saveState.projects.find((p) => p.id === studioProjectId);
+        if (!studioProject || studioProject.status !== 'completed') return null;
+        return (
+          <PropertyStudioModal
+            projectId={studioProject.id}
+            propertyName={PROPERTY_BY_TYPE[studioProject.type].name}
+            balance={saveState.balance}
+            onCharge={(amount, label) => handleStudioPurchase(studioProject.id, amount, label)}
+            onClose={() => setStudioProjectId(null)}
+          />
+        );
+      })()}
 
       <OfflineIndicator />
 
