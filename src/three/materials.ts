@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { COLOR_THEMES, ZONE_INFO } from '../data/catalog';
+import { ColorThemeId, FacadeStyleId, ZoneType } from '../types/game';
 import { ProceduralTextures } from './textures';
 
 export interface CityMaterials {
@@ -13,6 +15,7 @@ export interface CityMaterials {
   brushedSteel: THREE.MeshStandardMaterial;
   creamStucco: THREE.MeshStandardMaterial;
   warmBrick: THREE.MeshStandardMaterial;
+  nordicTimber: THREE.MeshStandardMaterial;
   slateRoof: THREE.MeshStandardMaterial;
   terracotta: THREE.MeshStandardMaterial;
   emeraldAccent: THREE.MeshStandardMaterial;
@@ -24,15 +27,36 @@ export interface CityMaterials {
   darkTimber: THREE.MeshStandardMaterial;
   contactShadow: THREE.MeshBasicMaterial;
   plotBase: THREE.MeshStandardMaterial;
+  plotLocked: THREE.MeshStandardMaterial;
+  plotOwned: THREE.MeshStandardMaterial;
   plotHover: THREE.MeshStandardMaterial;
   plotSelected: THREE.MeshStandardMaterial;
+  forSaleSignMat: THREE.MeshStandardMaterial;
   coinGold: THREE.MeshPhysicalMaterial;
   lampBulb: THREE.MeshStandardMaterial;
   interiorGlow: THREE.MeshStandardMaterial;
   cloudMat: THREE.MeshStandardMaterial;
   scaffoldMat: THREE.MeshBasicMaterial;
   rippleMat: THREE.MeshBasicMaterial;
+  plotGridMat: THREE.MeshBasicMaterial;
+  footprintValidMat: THREE.MeshBasicMaterial;
+  footprintInvalidMat: THREE.MeshBasicMaterial;
+  concreteFoundationMat: THREE.MeshStandardMaterial;
+  craneYellowMat: THREE.MeshStandardMaterial;
+  rainMat: THREE.LineBasicMaterial;
+  puddleRippleMat: THREE.MeshBasicMaterial;
+  pedBodyMat: THREE.MeshStandardMaterial;
+  pedSkinMat: THREE.MeshStandardMaterial;
+  shopAwningRed: THREE.MeshStandardMaterial;
+  shopAwningBlue: THREE.MeshStandardMaterial;
+  shopAwningAmber: THREE.MeshStandardMaterial;
+  foliageBlossomMat: THREE.MeshStandardMaterial;
+  carHeadlightMat: THREE.MeshStandardMaterial;
+  getCustomWallMat: (colorTheme: ColorThemeId, facadeStyle: FacadeStyleId) => THREE.MeshStandardMaterial;
+  getCustomTrimMat: (colorTheme: ColorThemeId) => THREE.MeshStandardMaterial;
+  getZoneTrimMat: (zoneType: ZoneType) => THREE.MeshStandardMaterial;
   updateNightEmissive: (nightFactor: number) => void;
+  updateWeatherMaterials: (wetness: number, overcastFactor: number, nightFactor: number) => void;
   dispose: () => void;
 }
 
@@ -140,6 +164,14 @@ export function createCityMaterials(
     }),
   );
 
+  const nordicTimber = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0xb47b4e,
+      roughness: 0.76,
+      metalness: 0.04,
+    }),
+  );
+
   const slateRoof = reg(
     new THREE.MeshStandardMaterial({
       color: 0x334155,
@@ -242,9 +274,27 @@ export function createCityMaterials(
 
   const plotBase = reg(
     new THREE.MeshStandardMaterial({
-      color: 0xe2e8f0,
-      roughness: 0.8,
+      color: 0xdbe2ea,
+      roughness: 0.82,
       metalness: 0.05,
+    }),
+  );
+
+  const plotLocked = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0x64748b,
+      roughness: 0.9,
+      metalness: 0.05,
+    }),
+  );
+
+  const plotOwned = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0xbadbc9,
+      emissive: 0x10b981,
+      emissiveIntensity: 0.14,
+      roughness: 0.68,
+      metalness: 0.1,
     }),
   );
 
@@ -252,7 +302,7 @@ export function createCityMaterials(
     new THREE.MeshStandardMaterial({
       color: 0xfde68a,
       emissive: 0xd4af37,
-      emissiveIntensity: 0.25,
+      emissiveIntensity: 0.28,
       roughness: 0.5,
       metalness: 0.2,
     }),
@@ -265,6 +315,16 @@ export function createCityMaterials(
       emissiveIntensity: 0.45,
       roughness: 0.35,
       metalness: 0.4,
+    }),
+  );
+
+  const forSaleSignMat = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0x059669,
+      emissive: 0x065f46,
+      emissiveIntensity: 0.2,
+      roughness: 0.4,
+      metalness: 0.15,
     }),
   );
 
@@ -325,12 +385,222 @@ export function createCityMaterials(
     }),
   );
 
+  const plotGridMat = reg(
+    new THREE.MeshBasicMaterial({
+      map: textures.plotGrid,
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.85,
+      polygonOffset: true,
+      polygonOffsetFactor: -2,
+      polygonOffsetUnits: -2,
+    }),
+  );
+
+  const footprintValidMat = reg(
+    new THREE.MeshBasicMaterial({
+      color: 0x10b981,
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.42,
+    }),
+  );
+
+  const footprintInvalidMat = reg(
+    new THREE.MeshBasicMaterial({
+      color: 0xef4444,
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.56,
+    }),
+  );
+
+  const concreteFoundationMat = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0x94a3b8,
+      roughness: 0.9,
+      metalness: 0.05,
+    }),
+  );
+
+  const craneYellowMat = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0xeab308,
+      roughness: 0.38,
+      metalness: 0.35,
+    }),
+  );
+
+  const rainMat = reg(
+    new THREE.LineBasicMaterial({
+      color: 0xcbe7ff,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+    }),
+  );
+
+  const puddleRippleMat = reg(
+    new THREE.MeshBasicMaterial({
+      color: 0xdbeafe,
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+    }),
+  );
+
+  const pedBodyMat = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.84,
+      metalness: 0.04,
+    }),
+  );
+
+  const pedSkinMat = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0xffffff,
+      roughness: 0.72,
+      metalness: 0.02,
+    }),
+  );
+
+  const shopAwningRed = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0xe11d48,
+      roughness: 0.68,
+      metalness: 0.06,
+    }),
+  );
+
+  const shopAwningBlue = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0x0284c7,
+      roughness: 0.65,
+      metalness: 0.08,
+    }),
+  );
+
+  const shopAwningAmber = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0xf59e0b,
+      roughness: 0.66,
+      metalness: 0.06,
+    }),
+  );
+
+  const foliageBlossomMat = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0xf472b6,
+      roughness: 0.82,
+      metalness: 0.02,
+    }),
+  );
+
+  const carHeadlightMat = reg(
+    new THREE.MeshStandardMaterial({
+      color: 0xfef9c3,
+      emissive: 0xfef08a,
+      emissiveIntensity: 0.35,
+      roughness: 0.22,
+    }),
+  );
+
+  // Cached custom architectural materials per (colorTheme, facadeStyle)
+  const customWallCache = new Map<string, THREE.MeshStandardMaterial>();
+  const customTrimCache = new Map<string, THREE.MeshStandardMaterial>();
+
+  const getCustomWallMat = (
+    colorTheme: ColorThemeId,
+    facadeStyle: FacadeStyleId,
+  ): THREE.MeshStandardMaterial => {
+    const key = `${colorTheme}_${facadeStyle}`;
+    let mat = customWallCache.get(key);
+    if (!mat) {
+      const theme = COLOR_THEMES[colorTheme];
+      const roughness =
+        facadeStyle === 'modern_glass'
+          ? 0.36
+          : facadeStyle === 'art_deco'
+            ? 0.48
+            : facadeStyle === 'timber_nordic'
+              ? 0.74
+              : 0.86;
+      const metalness =
+        facadeStyle === 'modern_glass' ? 0.35 : facadeStyle === 'art_deco' ? 0.25 : 0.04;
+
+      mat = reg(
+        new THREE.MeshStandardMaterial({
+          color: theme.wallHex,
+          roughness,
+          metalness,
+        }),
+      );
+      customWallCache.set(key, mat);
+    }
+    return mat;
+  };
+
+  const getCustomTrimMat = (colorTheme: ColorThemeId): THREE.MeshStandardMaterial => {
+    let mat = customTrimCache.get(colorTheme);
+    if (!mat) {
+      const theme = COLOR_THEMES[colorTheme];
+      mat = reg(
+        new THREE.MeshStandardMaterial({
+          color: theme.trimHex,
+          roughness: 0.38,
+          metalness: 0.32,
+        }),
+      );
+      customTrimCache.set(colorTheme, mat);
+    }
+    return mat;
+  };
+
+  const zoneTrimCache = new Map<ZoneType, THREE.MeshStandardMaterial>();
+  const getZoneTrimMat = (zoneType: ZoneType): THREE.MeshStandardMaterial => {
+    let mat = zoneTrimCache.get(zoneType);
+    if (!mat) {
+      const hex = new THREE.Color(ZONE_INFO[zoneType].badgeColor);
+      mat = reg(
+        new THREE.MeshStandardMaterial({
+          color: hex,
+          roughness: 0.45,
+          metalness: 0.2,
+        }),
+      );
+      zoneTrimCache.set(zoneType, mat);
+    }
+    return mat;
+  };
+
+  const _sunnyCloudColor = new THREE.Color(0xf8fafc);
+  const _stormCloudColor = new THREE.Color(0x64748b);
+
   const updateNightEmissive = (nightFactor: number) => {
     const clamped = THREE.MathUtils.clamp(nightFactor, 0, 1);
     glassFacade.emissiveIntensity = 0.12 + clamped * 1.15;
     warmFacade.emissiveIntensity = 0.1 + clamped * 1.1;
     lampBulb.emissiveIntensity = 0.35 + clamped * 1.85;
     interiorGlow.emissiveIntensity = 0.2 + clamped * 1.25;
+  };
+
+  const updateWeatherMaterials = (wetness: number, overcastFactor: number, nightFactor: number) => {
+    const w = THREE.MathUtils.clamp(wetness, 0, 1);
+    const o = THREE.MathUtils.clamp(overcastFactor, 0, 1);
+    const n = THREE.MathUtils.clamp(nightFactor, 0, 1);
+
+    asphalt.roughness = THREE.MathUtils.lerp(0.84, 0.24, w);
+    asphalt.metalness = THREE.MathUtils.lerp(0.05, 0.24, w);
+    plazaStone.roughness = THREE.MathUtils.lerp(0.65, 0.28, w);
+    sidewalk.roughness = THREE.MathUtils.lerp(0.78, 0.38, w);
+
+    cloudMat.color.lerpColors(_sunnyCloudColor, _stormCloudColor, o);
+    cloudMat.opacity = THREE.MathUtils.lerp(0.86, 0.96, o);
+
+    rainMat.opacity = w * 0.45;
+    puddleRippleMat.opacity = w * 0.32;
+    carHeadlightMat.emissiveIntensity = 0.35 + Math.max(n, w * 0.75) * 2.1;
   };
 
   return {
@@ -345,6 +615,7 @@ export function createCityMaterials(
     brushedSteel,
     creamStucco,
     warmBrick,
+    nordicTimber,
     slateRoof,
     terracotta,
     emeraldAccent,
@@ -356,15 +627,36 @@ export function createCityMaterials(
     darkTimber,
     contactShadow,
     plotBase,
+    plotLocked,
+    plotOwned,
     plotHover,
     plotSelected,
+    forSaleSignMat,
     coinGold,
     lampBulb,
     interiorGlow,
     cloudMat,
     scaffoldMat,
     rippleMat,
+    plotGridMat,
+    footprintValidMat,
+    footprintInvalidMat,
+    concreteFoundationMat,
+    craneYellowMat,
+    rainMat,
+    puddleRippleMat,
+    pedBodyMat,
+    pedSkinMat,
+    shopAwningRed,
+    shopAwningBlue,
+    shopAwningAmber,
+    foliageBlossomMat,
+    carHeadlightMat,
+    getCustomWallMat,
+    getCustomTrimMat,
+    getZoneTrimMat,
     updateNightEmissive,
+    updateWeatherMaterials,
     dispose: () => {
       all.forEach((m) => m.dispose());
     },

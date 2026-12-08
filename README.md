@@ -1,6 +1,6 @@
-# DIGIVORA TYCOON — Technical & Commercial Release Guide
+# DIGIVORA TYCOON — 3D Real Estate Development & Property Selling Simulator
 
-DIGIVORA TYCOON is a 3D city-building and business simulation game built with **React 19**, **TypeScript**, **Three.js**, **Tailwind CSS v4**, and **Vite PWA**. It runs offline-first in desktop and Android/iOS mobile browsers and includes modular service boundaries for future commercial cloud sync, rewarded advertising, and optional in-app purchases.
+DIGIVORA TYCOON is a 3D real estate development and property selling simulator built with **React 19**, **TypeScript**, **Three.js**, **Tailwind CSS v4**, and **Vite PWA**. Players purchase land parcels directly in a 3D city, design and customize buildings (dimensions, colors, facades, finishes, orientation), fund 2-stage construction, list completed properties on the market, negotiate virtual buyer offers, and reinvest profits into larger developments.
 
 ---
 
@@ -8,14 +8,14 @@ DIGIVORA TYCOON is a 3D city-building and business simulation game built with **
 
 - **UI & Simulation Shell (`src/App.tsx`, `src/components/`)**:
   - React HUD overlays (`TopHud`, `BuildDock`, `BuildingInspector`, `ManagementModals`, `TutorialOverlay`, `PWAInstallButton`, `OfflineIndicator`) cleanly decoupled from the WebGL mount container.
-  - 250ms simulation loop handling passive income, district synergy multipliers, vault payouts, XP/leveling, daily contracts, milestones, and automatic local persistence.
+  - 250ms simulation loop handling 2-stage construction progress, rotating market demand trends, timed virtual buyer offers, XP/leveling, daily & career contracts, sales ledger tracking, and automatic local persistence.
 - **3D Rendering Engine (`src/components/CityViewport.tsx`, `src/three/`)**:
-  - Stylized 3D city with 16 interactive build plots, 8 multi-part architectural building types (up to Level 5), Central Plaza fountain, animated traffic, clouds, night starfield, dynamic day/night lighting cycle, and 3D coin burst feedback.
+  - Stylized 3D city with 16 interactive purchasable parcels (`FOR SALE` posts), 7 customizable architectural property classes (`Modern House` through `Grand Hotel`), real-time 3D customization preview, rising construction + scaffolding, Central Plaza fountain, animated traffic, clouds, night starfield, dynamic day/night lighting cycle, and 3D coin burst feedback.
   - Adaptive performance pipeline for low-end Android devices and software WebGL environments.
-- **Economy & Data Catalog (`src/data/catalog.ts`, `src/services/economy.ts`)**:
-  - Balanced virtual-currency progression curve (`STARTING_CAPITAL = 10,000`), level-gated unlocks (`Tech Campus` at Level 6, `Digivora Spire` at Level 7), daily contracts, 10 city missions, and 10 milestones.
+- **Real Estate Economy & Catalog (`src/data/catalog.ts`, `src/services/economy.ts`)**:
+  - Real capital & ROI economy (`STARTING_CAPITAL = 25,000`), parcel land prices & district prestige multipliers, width/height/color/facade/finish customization multipliers, listing strategies (`quick`, `market`, `premium`), daily contracts, 10 career deals, and 10 milestones.
 - **Hardened Local Storage (`src/services/storage.ts`)**:
-  - Checksum-verified `SaveEnvelope` (`schemaVersion: 2`) with strict schema sanitization, prototype-pollution protection, backward-compatible migration from legacy `v1` saves (`digivora_tycoon_save_v1`), and signed JSON backup Export/Import.
+  - Checksum-verified `SaveEnvelope` (`schemaVersion: 3`) with strict schema sanitization, prototype-pollution protection, backward-compatible migration from legacy `v1` saves (`digivora_tycoon_save_v1`), and signed JSON backup Export/Import.
 - **Future Commercial Service Boundaries (`src/services/commercial/`)**:
   - Typed adapter interfaces (`CloudSyncAdapter`, `RewardedAdAdapter`, `IapAdapter`) defaulting to honest `local-only` / disabled implementations in `registry.ts`.
 

@@ -27,7 +27,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 't
         }
       >
         <Download className="h-4 w-4 shrink-0" />
-        <span>Install App</span>
+        <span>Installer l&apos;app</span>
       </button>
     );
   }
@@ -45,7 +45,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 't
           }
         >
           <Share className="h-4 w-4 text-[#F5C451] shrink-0" />
-          <span>Install on iOS</span>
+          <span>Installer sur iOS</span>
         </button>
 
         {showIOSGuide && (
@@ -58,14 +58,14 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 't
               onClick={(e) => e.stopPropagation()}
             >
               <h3 className="font-display text-base font-bold text-[#F5C451]">
-                Install DIGIVORA TYCOON
+                Installer DIGIVORA TYCOON
               </h3>
               <ol className="mt-3 space-y-2 text-xs text-slate-300 leading-relaxed list-decimal list-inside">
                 <li>
-                  Tap the <strong className="text-white">Share</strong> button in the Safari toolbar.
+                  Appuyez sur le bouton <strong className="text-white">Partager</strong> dans la barre Safari.
                 </li>
                 <li>
-                  Scroll down and tap <strong className="text-white">Add to Home Screen</strong>.
+                  Faites défiler vers le bas et touchez <strong className="text-white">Sur l&apos;écran d&apos;accueil</strong>.
                 </li>
               </ol>
               <button
@@ -73,7 +73,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({ variant = 't
                 onClick={() => setShowIOSGuide(false)}
                 className="mt-4 min-h-[40px] w-full rounded-xl bg-[#D4AF37] hover:bg-[#F5C451] text-xs font-bold text-[#081221] cursor-pointer"
               >
-                Got It
+                Compris
               </button>
             </div>
           </div>
@@ -92,7 +92,7 @@ export const OfflineIndicator: React.FC = () => {
   return (
     <div className="fixed bottom-3 left-3 z-30 flex items-center gap-1.5 rounded-lg border border-amber-400/50 bg-[#0A1628]/95 px-3 py-1.5 text-[11px] font-medium text-amber-200 shadow-lg pointer-events-none">
       <WifiOff className="h-3.5 w-3.5 text-[#F5C451] shrink-0" />
-      <span>Offline Mode — Local save active</span>
+      <span>Mode hors ligne — Sauvegarde locale active</span>
     </div>
   );
 };

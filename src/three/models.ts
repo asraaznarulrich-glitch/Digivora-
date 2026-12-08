@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { BuildingType } from '../types/game';
+import { DISTRICT_CENTERS, PROPERTY_BY_TYPE } from '../data/catalog';
+import { ConstructionStage, DistrictId, PropertyCustomization, PropertyType } from '../types/game';
 import { CityMaterials } from './materials';
 
 /**
@@ -14,6 +15,7 @@ export class CityGeometryCache {
     let g = this.cache.get(key);
     if (!g) {
       g = new THREE.BoxGeometry(w, h, d);
+      g.computeBoundingBox();
       this.cache.set(key, g);
     }
     return g;
@@ -24,6 +26,7 @@ export class CityGeometryCache {
     let g = this.cache.get(key);
     if (!g) {
       g = new THREE.CylinderGeometry(rt, rb, h, seg);
+      g.computeBoundingBox();
       this.cache.set(key, g);
     }
     return g;
@@ -34,6 +37,7 @@ export class CityGeometryCache {
     let g = this.cache.get(key);
     if (!g) {
       g = new THREE.ConeGeometry(r, h, seg);
+      g.computeBoundingBox();
       this.cache.set(key, g);
     }
     return g;
@@ -44,6 +48,7 @@ export class CityGeometryCache {
     let g = this.cache.get(key);
     if (!g) {
       g = new THREE.SphereGeometry(r, wSeg, hSeg);
+      g.computeBoundingBox();
       this.cache.set(key, g);
     }
     return g;
@@ -54,6 +59,7 @@ export class CityGeometryCache {
     let g = this.cache.get(key);
     if (!g) {
       g = new THREE.PlaneGeometry(w, h);
+      g.computeBoundingBox();
       this.cache.set(key, g);
     }
     return g;
@@ -83,23 +89,42 @@ function addPart(
   return mesh;
 }
 
+function addStagePart(
+  group: THREE.Group,
+  geo: THREE.BufferGeometry,
+  mat: THREE.Material,
+  x: number,
+  y: number,
+  z: number,
+  stage: ConstructionStage,
+  floorFrac = 0,
+  castShadow = true,
+  receiveShadow = true,
+): THREE.Mesh {
+  const mesh = addPart(group, geo, mat, x, y, z, castShadow, receiveShadow);
+  if (!geo.boundingBox) geo.computeBoundingBox();
+  const halfH = geo.boundingBox ? (geo.boundingBox.max.y - geo.boundingBox.min.y) * 0.5 : 0.25;
+  mesh.userData.buildStage = stage;
+  mesh.userData.floorFrac = floorFrac;
+  mesh.userData.origY = y;
+  mesh.userData.halfH = halfH;
+  return mesh;
+}
+
 function addContactShadow(
   group: THREE.Group,
   geoCache: CityGeometryCache,
   mats: CityMaterials,
-  size = 4.6,
+  wSize = 4.2,
+  dSize = 4.2,
 ): void {
-  const shadow = new THREE.Mesh(geoCache.plane(size, size), mats.contactShadow);
+  const shadow = new THREE.Mesh(geoCache.plane(wSize, dSize), mats.contactShadow);
   shadow.rotation.x = -Math.PI / 2;
   shadow.position.y = 0.015;
   shadow.renderOrder = 1;
   group.add(shadow);
 }
 
-/**
- * Enhanced Central City Plaza at (0, 0) with stepped octagonal stone plinth,
- * animated tiered fountain & water plume, gilded clock-spire monument, and 4 lantern pillars.
- */
 export function createCentralPlaza(
   geoCache: CityGeometryCache,
   mats: CityMaterials,
@@ -107,11 +132,9 @@ export function createCentralPlaza(
   const group = new THREE.Group();
   group.name = 'CentralCityPlaza';
 
-  // Stepped travertine plaza terrace (7.2 x 7.2)
   addPart(group, geoCache.box(7.2, 0.08, 7.2), mats.navyTrim, 0, 0.04, 0, false, true);
   addPart(group, geoCache.box(6.95, 0.14, 6.95), mats.plazaStone, 0, 0.11, 0, false, true);
 
-  // Corner landscaped planter beds
   [
     [-2.5, -2.5],
     [2.5, -2.5],
@@ -122,11 +145,9 @@ export function createCentralPlaza(
     addPart(group, geoCache.box(0.85, 0.26, 0.85), mats.parkLawn, px, 0.3, pz, false, true);
   });
 
-  // Outer octagonal fountain basin
   addPart(group, geoCache.cyl(2.1, 2.25, 0.38, 16), mats.creamStucco, 0, 0.37, 0);
   addPart(group, geoCache.cyl(1.86, 1.86, 0.08, 20), mats.fountainWater, 0, 0.51, 0, false, true);
 
-  // Animated water plume ring
   const waterJet = addPart(
     group,
     geoCache.cyl(0.45, 0.95, 0.55, 14),
@@ -138,11 +159,9 @@ export function createCentralPlaza(
     false,
   );
 
-  // Inner pedestal & upper fountain dish
   addPart(group, geoCache.cyl(0.58, 0.78, 1.0, 12), mats.slateRoof, 0, 0.85, 0);
   addPart(group, geoCache.cyl(1.02, 0.45, 0.26, 16), mats.creamStucco, 0, 1.38, 0);
 
-  // Clock-tower obelisk monument with 4 illuminated clock faces
   addPart(group, geoCache.box(0.74, 1.4, 0.74), mats.navyTrim, 0, 2.15, 0);
   addPart(group, geoCache.box(0.8, 0.12, 0.8), mats.goldMetal, 0, 2.86, 0);
   addPart(group, geoCache.box(0.54, 0.46, 0.78), mats.interiorGlow, 0, 2.45, 0, false, false);
@@ -155,7 +174,6 @@ export function createCentralPlaza(
   spireOrb.castShadow = true;
   group.add(spireOrb);
 
-  // 4 ornate corner lanterns
   [
     [-2.8, -2.8],
     [2.8, -2.8],
@@ -170,7 +188,8 @@ export function createCentralPlaza(
 }
 
 /**
- * Interactive buildable plot pad with crisp survey bollards and highlight frame.
+ * Interactive real estate parcel pad with corner bollards, FOR SALE parcel post sign,
+ * blueprint snap grid overlay, and live footprint validity indicator.
  */
 export function createPlotPad(
   plotId: string,
@@ -181,6 +200,9 @@ export function createPlotPad(
   hitMesh: THREE.Mesh;
   padMesh: THREE.Mesh;
   borderMesh: THREE.Mesh;
+  forSaleSign: THREE.Group;
+  gridMesh: THREE.Mesh;
+  footprintMesh: THREE.Mesh;
 } {
   const group = new THREE.Group();
   group.name = `Plot_${plotId}`;
@@ -195,7 +217,19 @@ export function createPlotPad(
   borderMesh.receiveShadow = true;
   group.add(borderMesh);
 
-  // 4 corner gold survey bollards
+  const gridMesh = new THREE.Mesh(geoCache.plane(4.32, 4.32), mats.plotGridMat);
+  gridMesh.rotation.x = -Math.PI / 2;
+  gridMesh.position.y = 0.09;
+  gridMesh.renderOrder = 2;
+  gridMesh.visible = false;
+  group.add(gridMesh);
+
+  const footprintMesh = new THREE.Mesh(geoCache.box(1, 0.06, 1), mats.footprintValidMat);
+  footprintMesh.position.y = 0.11;
+  footprintMesh.renderOrder = 3;
+  footprintMesh.visible = false;
+  group.add(footprintMesh);
+
   const markerGeo = geoCache.box(0.18, 0.22, 0.18);
   [
     [-2.18, -2.18],
@@ -209,16 +243,71 @@ export function createPlotPad(
     group.add(m);
   });
 
+  // Real estate "LAND FOR SALE" corner signpost
+  const forSaleSign = new THREE.Group();
+  addPart(forSaleSign, geoCache.cyl(0.05, 0.06, 0.9, 8), mats.navyTrim, -1.5, 0.5, 1.5);
+  addPart(forSaleSign, geoCache.box(0.86, 0.44, 0.08), mats.forSaleSignMat, -1.5, 0.85, 1.5);
+  addPart(forSaleSign, geoCache.box(0.92, 0.07, 0.1), mats.goldMetal, -1.5, 1.09, 1.5);
+  forSaleSign.rotation.y = Math.PI / 8;
+  group.add(forSaleSign);
+
   const hitMesh = new THREE.Mesh(
-    geoCache.box(4.8, 4.2, 4.8),
+    geoCache.box(4.8, 4.5, 4.8),
     new THREE.MeshBasicMaterial({ visible: false }),
   );
-  hitMesh.position.y = 2.1;
+  hitMesh.position.y = 2.25;
   hitMesh.layers.set(1);
   hitMesh.userData.plotId = plotId;
   group.add(hitMesh);
 
-  return { group, hitMesh, padMesh, borderMesh };
+  return { group, hitMesh, padMesh, borderMesh, forSaleSign, gridMesh, footprintMesh };
+}
+
+export interface ConstructionRigRefs {
+  group: THREE.Group;
+  craneRoot: THREE.Group;
+  jibPivot: THREE.Group;
+  foundationPad: THREE.Mesh;
+}
+
+export function createConstructionRig(
+  geoCache: CityGeometryCache,
+  mats: CityMaterials,
+): ConstructionRigRefs {
+  const group = new THREE.Group();
+  group.visible = false;
+
+  const foundationPad = addPart(
+    group,
+    geoCache.box(1, 0.12, 1),
+    mats.concreteFoundationMat,
+    0,
+    0.06,
+    0,
+    false,
+    true,
+  );
+
+  const craneRoot = new THREE.Group();
+  craneRoot.position.set(-1.55, 0, -1.55);
+  group.add(craneRoot);
+
+  // Concrete crane base & yellow steel mast
+  addPart(craneRoot, geoCache.box(0.55, 0.24, 0.55), mats.concreteFoundationMat, 0, 0.12, 0);
+  addPart(craneRoot, geoCache.box(0.16, 4.4, 0.16), mats.craneYellowMat, 0, 2.32, 0);
+
+  const jibPivot = new THREE.Group();
+  jibPivot.position.set(0, 4.55, 0);
+  craneRoot.add(jibPivot);
+
+  // Slewing cab, horizontal boom, counterweight & hanging hook cable
+  addPart(jibPivot, geoCache.box(0.32, 0.28, 0.32), mats.navyTrim, 0, 0.14, 0);
+  addPart(jibPivot, geoCache.box(3.15, 0.14, 0.14), mats.craneYellowMat, 0.95, 0.18, 0);
+  addPart(jibPivot, geoCache.box(0.55, 0.28, 0.24), mats.slateRoof, -0.78, 0.18, 0);
+  addPart(jibPivot, geoCache.cyl(0.025, 0.025, 1.15, 6), mats.brushedSteel, 1.85, -0.45, 0, false, false);
+  addPart(jibPivot, geoCache.box(0.16, 0.16, 0.16), mats.goldMetal, 1.85, -1.04, 0, false, false);
+
+  return { group, craneRoot, jibPivot, foundationPad };
 }
 
 export interface BuildingAnimRefs {
@@ -226,398 +315,484 @@ export interface BuildingAnimRefs {
   pulseParts: THREE.Object3D[];
 }
 
+function addFacadeAccentRibs(
+  group: THREE.Group,
+  geoCache: CityGeometryCache,
+  mats: CityMaterials,
+  facadeStyle: FacadeStyleId,
+  accentMat: THREE.Material,
+  w: number,
+  d: number,
+  h: number,
+  centerY: number,
+  zOffset = 0,
+  stage: ConstructionStage = 'finishing',
+) {
+  if (facadeStyle === 'classic_brick') {
+    [-w * 0.48, w * 0.48].forEach((px) => {
+      addStagePart(group, geoCache.box(0.16, h + 0.04, d + 0.06), accentMat, px, centerY, zOffset, stage);
+    });
+  } else if (facadeStyle === 'timber_nordic') {
+    const count = 4;
+    for (let i = 0; i < count; i++) {
+      const fx = -w * 0.36 + (i / (count - 1)) * (w * 0.72);
+      addStagePart(
+        group,
+        geoCache.box(0.08, h * 0.94, 0.08),
+        mats.nordicTimber,
+        fx,
+        centerY,
+        zOffset + d * 0.5 + 0.04,
+        stage,
+        0,
+        false,
+        false,
+      );
+    }
+  } else if (facadeStyle === 'art_deco') {
+    [-w * 0.48, 0, w * 0.48].forEach((px) => {
+      addStagePart(
+        group,
+        geoCache.box(0.14, h + 0.2, 0.12),
+        mats.goldMetal,
+        px,
+        centerY + 0.06,
+        zOffset + d * 0.5 + 0.05,
+        stage,
+      );
+    });
+  } else {
+    // modern_glass horizontal mullion bands
+    addStagePart(
+      group,
+      geoCache.box(w + 0.08, 0.07, d + 0.08),
+      accentMat,
+      0,
+      centerY + h * 0.48,
+      zOffset,
+      stage,
+      0,
+      false,
+      false,
+    );
+  }
+}
+
+type FacadeStyleId = PropertyCustomization['facadeStyle'];
+
 /**
- * Generates high-craft 8-12+ part proportioned architectural building models
- * whose massing, upper floors, and luxury accents evolve across upgrade levels 1..5.
+ * Generates customized, stage-tagged 3D architectural models for all 7 real estate
+ * property classes, updating immediately when widthScale, depthScale, floors,
+ * heightScale, colorTheme, facadeStyle, or finishTier change.
  */
-export function createBuildingMesh(
-  type: BuildingType,
-  level: number,
+export function createPropertyMesh(
+  type: PropertyType,
+  custom: PropertyCustomization,
   geoCache: CityGeometryCache,
   mats: CityMaterials,
 ): { group: THREE.Group; animRefs: BuildingAnimRefs } {
   const group = new THREE.Group();
-  group.name = `Building_${type}_Lv${level}`;
+  group.name = `Property_${type}`;
   const animRefs: BuildingAnimRefs = { rotorParts: [], pulseParts: [] };
 
-  addContactShadow(group, geoCache, mats, 4.5);
-  const lv = Math.max(1, Math.min(5, level));
+  const cat = PROPERTY_BY_TYPE[type];
+  const w = custom.widthScale;
+  const d = custom.depthScale;
+  const floors = Math.max(cat.minFloors, Math.min(cat.maxFloors, Math.round(custom.floors)));
+  const fh = custom.heightScale;
+
+  const isExec = custom.finishTier === 'executive' || custom.finishTier === 'luxury';
+  const isLux = custom.finishTier === 'luxury';
+
+  const wallMat = mats.getCustomWallMat(custom.colorTheme, custom.facadeStyle);
+  const trimMat = mats.getCustomTrimMat(custom.colorTheme);
+  const windowMat =
+    custom.facadeStyle === 'modern_glass' || custom.facadeStyle === 'art_deco'
+      ? mats.glassFacade
+      : mats.warmFacade;
+  const accentMat = isLux
+    ? mats.goldMetal
+    : custom.facadeStyle === 'timber_nordic'
+      ? mats.nordicTimber
+      : custom.facadeStyle === 'art_deco'
+        ? mats.goldMetal
+        : trimMat;
+
+  const footW = cat.baseFootprintW * w;
+  const footD = cat.baseFootprintD * d;
+  addContactShadow(group, geoCache, mats, footW * 1.15, footD * 1.15);
 
   switch (type) {
-    case 'shop': {
-      // Corner Boutique Storefront with upper studio & spinning roof emblem
-      addPart(group, geoCache.box(3.8, 0.22, 3.6), mats.sidewalk, 0, 0.11, 0);
-      const bodyH = 1.7 + (lv >= 3 ? 0.65 : 0);
-      addPart(group, geoCache.box(3.25, bodyH, 2.85), mats.creamStucco, 0, 0.22 + bodyH / 2, -0.15);
+    case 'house': {
+      const floorH = 0.72 * fh;
+      const bodyW = footW * 0.86;
+      const bodyD = footD * 0.84;
 
-      // Warm lit interior storefront recess + glass window
-      addPart(group, geoCache.box(2.25, 0.95, 0.14), mats.interiorGlow, 0, 0.82, 1.24, false, false);
-      addPart(group, geoCache.box(2.4, 1.02, 0.08), mats.clearGlass, 0, 0.84, 1.31, false, false);
+      // Stage 1: Foundation slab & patio apron
+      addStagePart(group, geoCache.box(footW, 0.16, footD), mats.concreteFoundationMat, 0, 0.08, 0, 'foundation');
 
-      // Decorative front flower planter boxes
-      [-1.25, 1.25].forEach((px) => {
-        addPart(group, geoCache.box(0.55, 0.28, 0.42), mats.warmBrick, px, 0.36, 1.52);
-        addPart(group, geoCache.box(0.45, 0.18, 0.32), mats.emeraldAccent, px, 0.56, 1.52);
-      });
+      // Stage 2: Ground Floor living room + entry + side garage
+      addStagePart(group, geoCache.box(bodyW, floorH, bodyD), wallMat, -footW * 0.08, 0.16 + floorH * 0.5, -0.08, 'ground_floor');
+      addStagePart(group, geoCache.box(bodyW * 0.66, floorH * 0.62, 0.1), custom.facadeStyle === 'modern_glass' ? mats.clearGlass : windowMat, -footW * 0.08, 0.16 + floorH * 0.52, -0.08 + bodyD * 0.5 + 0.02, 'ground_floor', 0, false, false);
+      addStagePart(group, geoCache.box(0.58 * w, 0.56 * fh, 0.12), mats.interiorGlow, -footW * 0.08, 0.16 + 0.28 * fh, -0.08 + bodyD * 0.5 + 0.03, 'ground_floor', 0, false, false);
+      addStagePart(group, geoCache.box(0.75 * w, floorH * 0.9, bodyD * 0.68), wallMat, footW * 0.36, 0.16 + floorH * 0.45, 0.06, 'ground_floor');
+      addStagePart(group, geoCache.box(0.54 * w, floorH * 0.65, 0.08), mats.brushedSteel, footW * 0.36, 0.16 + floorH * 0.36, 0.06 + bodyD * 0.34 + 0.02, 'ground_floor');
 
-      // Striped navy & gold cantilevered awning
-      addPart(group, geoCache.box(3.4, 0.15, 0.88), mats.navyTrim, 0, 1.48, 1.52);
-      addPart(group, geoCache.box(3.44, 0.07, 0.12), mats.goldMetal, 0, 1.44, 1.96);
-
-      // Parapet cornice & rooftop HVAC with spinning fan
-      const roofY = 0.22 + bodyH;
-      addPart(group, geoCache.box(3.4, 0.16, 3.0), mats.slateRoof, 0, roofY + 0.08, -0.15);
-      addPart(group, geoCache.box(0.75, 0.34, 0.68), mats.brushedSteel, -0.85, roofY + 0.32, -0.5);
-      const fan = addPart(group, geoCache.box(0.46, 0.05, 0.1), mats.navyTrim, -0.85, roofY + 0.52, -0.5, false, false);
-      animRefs.rotorParts.push(fan);
-
-      // Rotating boutique rooftop sign/crest (upgrades to gold at lv 2+)
-      const sign = addPart(
-        group,
-        geoCache.box(1.55, 0.42, 0.16),
-        lv >= 2 ? mats.goldMetal : mats.terracotta,
-        0.55,
-        roofY + 0.42,
-        0.8,
-      );
-      if (lv >= 2) animRefs.rotorParts.push(sign);
-
-      // Upper studio loft at level 4+
-      if (lv >= 4) {
-        addPart(group, geoCache.box(2.7, 0.55, 2.2), mats.warmFacade, 0, roofY + 0.44, -0.2);
-        addPart(group, geoCache.box(2.86, 0.12, 2.36), mats.goldMetal, 0, roofY + 0.76, -0.2);
-      }
-      break;
-    }
-
-    case 'residential': {
-      // Modern Urban Mid-Rise Apartments with lobby, balconies & rooftop terrace
-      const floors = 2 + lv;
-      const towerH = floors * 0.76;
-      addPart(group, geoCache.box(3.9, 0.24, 3.7), mats.sidewalk, 0, 0.12, 0);
-
-      // Glazed ground lobby podium
-      addPart(group, geoCache.box(3.4, 0.85, 3.1), mats.navyTrim, 0, 0.66, 0);
-      addPart(group, geoCache.box(1.5, 0.65, 0.15), mats.interiorGlow, 0, 0.62, 1.56, false, false);
-      addPart(group, geoCache.box(1.85, 0.11, 0.72), mats.goldMetal, 0, 1.08, 1.78);
-
-      // Main brick/stucco window tower
-      addPart(group, geoCache.box(3.2, towerH, 2.9), mats.warmFacade, 0, 1.09 + towerH / 2, 0);
-
-      // Vertical architectural corner pilasters
-      [-1.58, 1.58].forEach((px) => {
-        addPart(group, geoCache.box(0.22, towerH + 0.1, 2.98), mats.creamStucco, px, 1.09 + towerH / 2, 0);
-      });
-
-      // Staggered glass-railed balconies
-      for (let f = 0; f < Math.min(floors, 5); f++) {
-        const y = 1.48 + f * 0.82;
-        const bx = f % 2 === 0 ? -0.78 : 0.78;
-        addPart(group, geoCache.box(1.22, 0.11, 0.52), mats.creamStucco, bx, y, 1.58);
-        addPart(group, geoCache.box(1.22, 0.24, 0.06), mats.clearGlass, bx, y + 0.17, 1.82, false, false);
+      // Stage 3: Upper Floors (when floors >= 2)
+      let currentY = 0.16 + floorH;
+      for (let f = 1; f < floors; f++) {
+        const frac = f / Math.max(1, floors - 1);
+        const uW = bodyW * (f === 1 ? 0.94 : 0.84);
+        const uD = bodyD * (f === 1 ? 0.92 : 0.84);
+        addStagePart(group, geoCache.box(uW, floorH, uD), wallMat, -footW * 0.08, currentY + floorH * 0.5, -0.08, 'upper_floors', frac);
+        addStagePart(group, geoCache.box(uW * 0.7, floorH * 0.62, 0.1), windowMat, -footW * 0.08, currentY + floorH * 0.52, -0.08 + uD * 0.5 + 0.02, 'upper_floors', frac, false, false);
+        addStagePart(group, geoCache.box(uW + 0.1, 0.07, uD + 0.1), trimMat, -footW * 0.08, currentY + 0.035, -0.08, 'upper_floors', frac);
+        currentY += floorH;
       }
 
-      // Roof crown + landscaped garden pergola at lv 3+
-      const roofY = 1.09 + towerH;
-      addPart(group, geoCache.box(3.38, 0.18, 3.08), mats.slateRoof, 0, roofY + 0.09, 0);
-      if (lv >= 3) {
-        addPart(group, geoCache.box(2.1, 0.52, 1.85), mats.creamStucco, 0, roofY + 0.44, 0);
-        addPart(group, geoCache.box(2.26, 0.12, 2.0), mats.emeraldAccent, 0, roofY + 0.74, 0);
-      }
-      break;
-    }
-
-    case 'restaurant': {
-      // Corner Parisian Bistro with outdoor patio umbrellas, chimney & skylight cupola
-      addPart(group, geoCache.box(4.2, 0.2, 4.2), mats.plazaStone, 0, 0.1, 0);
-      const hallH = 1.9 + (lv >= 4 ? 0.5 : 0);
-      addPart(group, geoCache.box(3.2, hallH, 2.55), mats.warmBrick, 0, 0.2 + hallH / 2, -0.45);
-
-      // Warm glowing dining window bays + entrance
-      addPart(group, geoCache.box(2.5, 1.15, 0.16), mats.interiorGlow, 0, 0.88, 0.84, false, false);
-      addPart(group, geoCache.box(2.6, 1.22, 0.08), mats.clearGlass, 0, 0.9, 0.9, false, false);
-
-      // Terracotta + gold dining awning
-      addPart(group, geoCache.box(3.35, 0.15, 1.05), mats.terracotta, 0, 1.56, 1.28);
-      addPart(group, geoCache.box(3.4, 0.07, 0.14), mats.goldMetal, 0, 1.51, 1.82);
-
-      // Brick chimney flue
-      const roofY = 0.2 + hallH;
-      addPart(group, geoCache.box(0.45, 1.2, 0.45), mats.warmBrick, -1.15, roofY + 0.45, -1.15);
-
-      // Pitched slate mansard roof
-      const roof = addPart(group, geoCache.cone(2.42, 1.1, 4), mats.slateRoof, 0, roofY + 0.55, -0.45);
-      roof.rotation.y = Math.PI / 4;
-
-      // 3 Outdoor café tables + striped bistro umbrellas
-      [-1.15, 0, 1.15].forEach((ux, idx) => {
-        if (idx === 1 && lv < 2) return; // Center VIP table unlocks at lv 2
-        const uz = idx === 1 ? 1.55 : 1.42;
-        addPart(group, geoCache.cyl(0.28, 0.28, 0.06, 10), mats.creamStucco, ux, 0.54, uz);
-        addPart(group, geoCache.cyl(0.04, 0.04, 1.02, 8), mats.brushedSteel, ux, 0.72, uz);
-        addPart(
+      // Stage 4: Roof (flat cantilevered vs pitched gable)
+      if (custom.facadeStyle === 'modern_glass') {
+        addStagePart(group, geoCache.box(bodyW + 0.32, 0.16, bodyD + 0.32), trimMat, -footW * 0.08, currentY + 0.08, -0.08, 'roof');
+      } else {
+        const roof = addStagePart(
           group,
-          geoCache.cone(0.58, 0.26, 8),
-          lv >= 2 && idx !== 1 ? mats.goldMetal : mats.terracotta,
-          ux,
-          1.28,
-          uz,
+          geoCache.cone(Math.max(bodyW, bodyD) * 0.68, 0.72 * Math.min(1.25, fh), 4),
+          isExec ? mats.slateRoof : mats.terracotta,
+          -footW * 0.08,
+          currentY + 0.36 * Math.min(1.25, fh),
+          -0.08,
+          'roof',
         );
-      });
+        roof.rotation.y = Math.PI / 4;
+      }
 
-      // Rooftop lantern cupola at level 3+
-      if (lv >= 3) {
-        addPart(group, geoCache.cyl(0.36, 0.46, 0.46, 8), mats.goldMetal, 0, roofY + 1.18, -0.45);
+      // Stage 5: Finishing touches (canopy, architectural ribs, solar deck, pool)
+      addStagePart(group, geoCache.box(1.1 * w, 0.1, 0.52 * d), accentMat, -footW * 0.08, 0.16 + floorH * 0.78, -0.08 + bodyD * 0.5 + 0.24, 'finishing');
+      addFacadeAccentRibs(group, geoCache, mats, custom.facadeStyle, accentMat, bodyW, bodyD, currentY - 0.16, 0.16 + (currentY - 0.16) * 0.5, -0.08, 'finishing');
+
+      if (isExec) {
+        const solar = addStagePart(group, geoCache.box(0.65 * w, 0.07, 0.65 * d), mats.skyBlueAccent, footW * 0.36, 0.16 + floorH * 0.94, 0.06, 'finishing');
+        solar.rotation.x = 0.18;
+      }
+      if (isLux) {
+        addStagePart(group, geoCache.box(1.15 * w, 0.09, 0.58 * d), mats.fountainWater, -0.15 * w, 0.18, footD * 0.42, 'finishing', 0, false, true);
+        addStagePart(group, geoCache.box(1.28 * w, 0.12, 0.68 * d), mats.goldMetal, -0.15 * w, 0.15, footD * 0.42, 'finishing', 0, false, true);
+      }
+      break;
+    }
+
+    case 'duplex': {
+      const floorH = 0.76 * fh;
+      const unitW = footW * 0.45;
+      const unitD = footD * 0.86;
+
+      // Stage 1: Foundation slab
+      addStagePart(group, geoCache.box(footW, 0.18, footD), mats.concreteFoundationMat, 0, 0.09, 0, 'foundation');
+
+      // Stage 2: Ground floor twin units
+      [-footW * 0.26, footW * 0.26].forEach((ux) => {
+        addStagePart(group, geoCache.box(unitW, floorH, unitD), wallMat, ux, 0.18 + floorH * 0.5, -0.06, 'ground_floor');
+        addStagePart(group, geoCache.box(unitW * 0.72, floorH * 0.65, 0.1), windowMat, ux, 0.18 + floorH * 0.54, -0.06 + unitD * 0.5 + 0.02, 'ground_floor', 0, false, false);
+        addStagePart(group, geoCache.box(0.45 * w, 0.56 * fh, 0.12), mats.interiorGlow, ux, 0.18 + 0.28 * fh, -0.06 + unitD * 0.5 + 0.03, 'ground_floor', 0, false, false);
+      });
+      addStagePart(group, geoCache.box(0.22, floorH + 0.06, unitD + 0.14), accentMat, 0, 0.18 + floorH * 0.5, -0.06, 'ground_floor');
+
+      // Stage 3: Upper floors
+      let currentY = 0.18 + floorH;
+      for (let f = 1; f < floors; f++) {
+        const frac = f / Math.max(1, floors - 1);
+        [-footW * 0.26, footW * 0.26].forEach((ux) => {
+          addStagePart(group, geoCache.box(unitW, floorH, unitD), wallMat, ux, currentY + floorH * 0.5, -0.06, 'upper_floors', frac);
+          addStagePart(group, geoCache.box(unitW * 0.74, floorH * 0.64, 0.1), windowMat, ux, currentY + floorH * 0.52, -0.06 + unitD * 0.5 + 0.02, 'upper_floors', frac, false, false);
+        });
+        addStagePart(group, geoCache.box(0.22, floorH + 0.04, unitD + 0.14), accentMat, 0, currentY + floorH * 0.5, -0.06, 'upper_floors', frac);
+        currentY += floorH;
+      }
+
+      // Stage 4: Roof terrace
+      addStagePart(group, geoCache.box(footW * 0.96, 0.18, unitD + 0.22), trimMat, 0, currentY + 0.09, -0.06, 'roof');
+
+      // Stage 5: Finishing balconies, planters & gold crown
+      [-footW * 0.26, footW * 0.26].forEach((ux) => {
+        addStagePart(group, geoCache.box(unitW * 0.68, 0.09, 0.34), accentMat, ux, 0.18 + floorH, -0.06 + unitD * 0.5 + 0.16, 'finishing');
+        if (isExec) {
+          addStagePart(group, geoCache.box(unitW * 0.6, 0.26, 0.6 * d), mats.emeraldAccent, ux, currentY + 0.28, -0.06, 'finishing');
+        }
+      });
+      if (isLux) {
+        addStagePart(group, geoCache.box(footW * 0.96, 0.12, 0.14), mats.goldMetal, 0, currentY + 0.22, -0.06 + unitD * 0.5, 'finishing');
+      }
+      break;
+    }
+
+    case 'villa': {
+      const floorH = 0.8 * fh;
+
+      // Stage 1: Resort stone podium
+      addStagePart(group, geoCache.box(footW, 0.18, footD), mats.plazaStone, 0, 0.09, 0, 'foundation');
+
+      // Stage 2: L-shaped Ground Floor Pavilion
+      addStagePart(group, geoCache.box(footW * 0.88, floorH, footD * 0.42), wallMat, 0, 0.18 + floorH * 0.5, -footD * 0.24, 'ground_floor');
+      addStagePart(group, geoCache.box(footW * 0.36, floorH, footD * 0.62), wallMat, -footW * 0.26, 0.18 + floorH * 0.5, footD * 0.08, 'ground_floor');
+      addStagePart(group, geoCache.box(footW * 0.6, floorH * 0.65, 0.1), windowMat, 0.1 * w, 0.18 + floorH * 0.5, -footD * 0.03, 'ground_floor', 0, false, false);
+
+      // Stage 3: Cantilevered Upper Suites (when floors >= 2)
+      let currentY = 0.18 + floorH;
+      for (let f = 1; f < floors; f++) {
+        const frac = f / Math.max(1, floors - 1);
+        const uW = footW * (f === 1 ? 0.74 : 0.58);
+        const uD = footD * (f === 1 ? 0.48 : 0.4);
+        addStagePart(group, geoCache.box(uW, floorH * 0.92, uD), wallMat, footW * 0.08, currentY + floorH * 0.46, -footD * 0.14, 'upper_floors', frac);
+        addStagePart(group, geoCache.box(uW * 0.82, floorH * 0.62, uD + 0.06), windowMat, footW * 0.08, currentY + floorH * 0.48, -footD * 0.14, 'upper_floors', frac, false, false);
+        addStagePart(group, geoCache.box(uW + 0.16, 0.11, uD + 0.16), trimMat, footW * 0.08, currentY + 0.055, -footD * 0.14, 'upper_floors', frac);
+        currentY += floorH * 0.92;
+      }
+
+      // Stage 4: Cantilevered flat resort roof slab
+      addStagePart(group, geoCache.box(footW * 0.82, 0.14, footD * 0.52), accentMat, footW * 0.06, currentY + 0.07, -footD * 0.14, 'roof');
+
+      // Stage 5: Courtyard pool, timber pergola, greenery & brass trim
+      const pool = addStagePart(
+        group,
+        geoCache.box(footW * 0.46, 0.14, footD * 0.36),
+        mats.fountainWater,
+        footW * 0.18,
+        0.2,
+        footD * 0.24,
+        'finishing',
+        0,
+        false,
+        true,
+      );
+      if (isLux) animRefs.pulseParts.push(pool);
+
+      addStagePart(group, geoCache.box(footW * 0.42, 0.09, footD * 0.3), mats.nordicTimber, footW * 0.18, 0.18 + floorH + 0.06, -footD * 0.02, 'finishing');
+      if (isExec) {
+        addStagePart(group, geoCache.box(footW * 0.28, 0.24, footD * 0.22), mats.emeraldAccent, -footW * 0.26, 0.18 + floorH + 0.12, footD * 0.22, 'finishing');
+      }
+      if (isLux) {
+        addStagePart(group, geoCache.box(footW * 0.55, 0.08, 0.1), mats.goldMetal, footW * 0.08, currentY + 0.2, footD * 0.12, 'finishing');
+      }
+      break;
+    }
+
+    case 'apartment': {
+      const floorH = 0.68 * fh;
+      const towerW = footW * 0.88;
+      const towerD = footD * 0.84;
+
+      // Stage 1: Foundation slab
+      addStagePart(group, geoCache.box(footW, 0.2, footD), mats.concreteFoundationMat, 0, 0.1, 0, 'foundation');
+
+      // Stage 2: Ground lobby podium & entrance
+      const lobbyH = Math.max(0.75, floorH * 1.1);
+      addStagePart(group, geoCache.box(footW * 0.94, lobbyH, footD * 0.9), trimMat, 0, 0.2 + lobbyH * 0.5, 0, 'ground_floor');
+      addStagePart(group, geoCache.box(footW * 0.42, lobbyH * 0.7, 0.14), mats.interiorGlow, 0, 0.2 + lobbyH * 0.42, footD * 0.45 + 0.02, 'ground_floor', 0, false, false);
+
+      // Stage 3: Stacked residential condo stories (2..6)
+      let currentY = 0.2 + lobbyH;
+      const upperCount = Math.max(1, floors - 1);
+      for (let f = 0; f < upperCount; f++) {
+        const frac = (f + 1) / upperCount;
+        addStagePart(group, geoCache.box(towerW, floorH, towerD), wallMat, 0, currentY + floorH * 0.5, 0, 'upper_floors', frac);
+        addStagePart(group, geoCache.box(towerW * 0.82, floorH * 0.72, towerD + 0.06), windowMat, 0, currentY + floorH * 0.5, 0, 'upper_floors', frac, false, false);
+        addStagePart(group, geoCache.box(towerW + 0.1, 0.06, towerD + 0.1), trimMat, 0, currentY + floorH - 0.03, 0, 'upper_floors', frac);
+        currentY += floorH;
+      }
+
+      // Stage 4: Roof cornice & penthouse terrace
+      addStagePart(group, geoCache.box(towerW + 0.18, 0.18, towerD + 0.18), mats.slateRoof, 0, currentY + 0.09, 0, 'roof');
+
+      // Stage 5: Entry canopy, staggered glass balconies & architectural facade ribs
+      addStagePart(group, geoCache.box(footW * 0.54, 0.1, 0.55), accentMat, 0, 0.2 + lobbyH + 0.02, footD * 0.45 + 0.22, 'finishing');
+      for (let f = 0; f < upperCount; f++) {
+        const y = 0.2 + lobbyH + f * floorH + 0.12;
+        const bx = f % 2 === 0 ? -towerW * 0.24 : towerW * 0.24;
+        addStagePart(group, geoCache.box(towerW * 0.36, 0.09, 0.38), mats.creamStucco, bx, y, towerD * 0.5 + 0.18, 'finishing');
+        addStagePart(group, geoCache.box(towerW * 0.36, 0.2, 0.06), mats.clearGlass, bx, y + 0.14, towerD * 0.5 + 0.35, 'finishing', 0, false, false);
+      }
+      addFacadeAccentRibs(group, geoCache, mats, custom.facadeStyle, accentMat, towerW, towerD, upperCount * floorH, 0.2 + lobbyH + upperCount * floorH * 0.5, 0, 'finishing');
+
+      if (isExec) {
+        addStagePart(group, geoCache.box(towerW * 0.62, 0.42, towerD * 0.58), wallMat, 0, currentY + 0.39, 0, 'finishing');
+        addStagePart(group, geoCache.box(towerW * 0.68, 0.1, towerD * 0.64), isLux ? mats.goldMetal : mats.emeraldAccent, 0, currentY + 0.64, 0, 'finishing');
       }
       break;
     }
 
     case 'office': {
-      // Contemporary Corporate Skyscraper with setback terrace, fins & rotating beacon spire
-      const floors = 3 + lv;
-      const towerH = floors * 0.88;
-      addPart(group, geoCache.box(4.1, 0.28, 4.1), mats.slateRoof, 0, 0.14, 0);
+      const floorH = 0.72 * fh;
+      const towerW = footW * 0.82;
+      const towerD = footD * 0.82;
 
-      // Double-height glass atrium lobby
-      addPart(group, geoCache.box(3.55, 1.05, 3.55), mats.clearGlass, 0, 0.8, 0, true, false);
-      addPart(group, geoCache.box(2.5, 0.8, 2.5), mats.interiorGlow, 0, 0.72, 0, false, false);
-      addPart(group, geoCache.box(3.7, 0.14, 3.7), mats.navyTrim, 0, 1.38, 0);
+      // Stage 1: Structural plaza foundation
+      addStagePart(group, geoCache.box(footW, 0.24, footD), mats.concreteFoundationMat, 0, 0.12, 0, 'foundation');
 
-      // Main curtain-wall corporate tower
-      addPart(group, geoCache.box(3.05, towerH, 3.05), mats.glassFacade, 0, 1.45 + towerH / 2, 0);
+      // Stage 2: Glazed ground atrium
+      const atriumH = Math.max(0.88, floorH * 1.2);
+      addStagePart(group, geoCache.box(footW * 0.9, atriumH, footD * 0.9), mats.clearGlass, 0, 0.24 + atriumH * 0.5, 0, 'ground_floor', 0, true, false);
+      addStagePart(group, geoCache.box(footW * 0.56, atriumH * 0.72, footD * 0.56), mats.interiorGlow, 0, 0.24 + atriumH * 0.42, 0, 'ground_floor', 0, false, false);
+      addStagePart(group, geoCache.box(footW * 0.95, 0.14, footD * 0.95), trimMat, 0, 0.24 + atriumH + 0.07, 0, 'ground_floor');
 
-      // Mid-rise architectural setback band
-      const midY = 1.45 + towerH * 0.55;
-      addPart(group, geoCache.box(3.26, 0.18, 3.26), mats.brushedSteel, 0, midY, 0);
+      // Stage 3: Stacked corporate office floors (3..8)
+      let currentY = 0.24 + atriumH + 0.14;
+      const upperCount = Math.max(2, floors - 1);
+      for (let f = 0; f < upperCount; f++) {
+        const frac = (f + 1) / upperCount;
+        addStagePart(group, geoCache.box(towerW, floorH, towerD), windowMat, 0, currentY + floorH * 0.5, 0, 'upper_floors', frac);
+        addStagePart(group, geoCache.box(towerW + 0.1, 0.09, towerD + 0.1), wallMat, 0, currentY + floorH - 0.045, 0, 'upper_floors', frac);
+        currentY += floorH;
+      }
 
-      // 4 vertical corner fins (gold from lv 3+)
-      const finH = towerH + 0.35;
+      // Stage 4: Mechanical penthouse & roof deck
+      addStagePart(group, geoCache.box(towerW * 0.74, 0.48, towerD * 0.74), trimMat, 0, currentY + 0.24, 0, 'roof');
+      addStagePart(group, geoCache.box(towerW * 0.48, 0.22, towerD * 0.48), accentMat, 0, currentY + 0.59, 0, 'roof');
+
+      // Stage 5: Full-height structural corner fins, architectural ribs & beacon spire
+      const towerHeight = currentY - (0.24 + atriumH + 0.14);
+      const towerMidY = 0.24 + atriumH + 0.14 + towerHeight * 0.5;
       [
-        [-1.52, -1.52],
-        [1.52, -1.52],
-        [-1.52, 1.52],
-        [1.52, 1.52],
+        [-towerW * 0.5, -towerD * 0.5],
+        [towerW * 0.5, -towerD * 0.5],
+        [-towerW * 0.5, towerD * 0.5],
+        [towerW * 0.5, towerD * 0.5],
       ].forEach(([fx, fz]) => {
-        addPart(
-          group,
-          geoCache.box(0.24, finH, 0.24),
-          lv >= 3 ? mats.goldMetal : mats.brushedSteel,
-          fx,
-          1.45 + towerH / 2,
-          fz,
-        );
+        addStagePart(group, geoCache.box(0.2, towerHeight + 0.24, 0.2), accentMat, fx, towerMidY, fz, 'finishing');
       });
+      addFacadeAccentRibs(group, geoCache, mats, custom.facadeStyle, accentMat, towerW, towerD, towerHeight, towerMidY, 0, 'finishing');
 
-      // Stepped crown penthouse + illuminated mast
-      const roofY = 1.45 + towerH;
-      addPart(group, geoCache.box(2.25, 0.56, 2.25), mats.navyTrim, 0, roofY + 0.28, 0);
-      addPart(group, geoCache.box(1.5, 0.28, 1.5), mats.goldMetal, 0, roofY + 0.7, 0);
-      if (lv >= 2) {
-        addPart(
-          group,
-          geoCache.cyl(0.06, 0.14, 1.45 + lv * 0.24, 8),
-          mats.goldMetal,
-          0,
-          roofY + 1.45,
-          0,
-        );
-        const beacon = addPart(
-          group,
-          geoCache.sphere(0.16, 10, 8),
-          mats.lampBulb,
-          0,
-          roofY + 2.2 + lv * 0.12,
-          0,
-          false,
-          false,
-        );
-        animRefs.pulseParts.push(beacon);
+      if (isExec) {
+        addStagePart(group, geoCache.cyl(0.05, 0.13, 1.35, 8), accentMat, 0, currentY + 1.35, 0, 'finishing');
+        if (isLux) {
+          const beacon = addStagePart(group, geoCache.sphere(0.17, 10, 8), mats.lampBulb, 0, currentY + 2.1, 0, 'finishing', 0, false, false);
+          animRefs.pulseParts.push(beacon);
+        }
       }
       break;
     }
 
-    case 'supermarket': {
-      // Flagship Urban Supermarket with parking apron, vaulted ribs, solar array & totem pylon
-      addPart(group, geoCache.box(4.35, 0.16, 4.35), mats.sidewalk, 0, 0.08, 0);
-      const hallH = 1.75 + (lv >= 3 ? 0.35 : 0);
-      addPart(group, geoCache.box(3.92, hallH, 3.08), mats.creamStucco, 0, 0.16 + hallH / 2, -0.38);
+    case 'shopping_center': {
+      const floorH = 0.96 * fh;
+      const hallW = footW * 0.9;
+      const hallD = footD * 0.74;
 
-      // Emerald & gold fascia collar
-      addPart(group, geoCache.box(4.0, 0.34, 3.16), mats.emeraldAccent, 0, 0.16 + hallH - 0.18, -0.38);
-      addPart(group, geoCache.box(4.04, 0.08, 3.2), mats.goldMetal, 0, 0.16 + hallH + 0.03, -0.38);
+      // Stage 1: Retail parking apron & foundation
+      addStagePart(group, geoCache.box(footW, 0.16, footD), mats.concreteFoundationMat, 0, 0.08, 0, 'foundation');
 
-      // Projecting glass entrance vestibule
-      addPart(group, geoCache.box(2.15, 1.22, 0.72), mats.clearGlass, 0, 0.77, 1.42, true, false);
-      addPart(group, geoCache.box(1.85, 0.95, 0.15), mats.interiorGlow, 0, 0.68, 1.18, false, false);
-      addPart(group, geoCache.box(2.45, 0.14, 0.98), mats.goldMetal, 0, 1.44, 1.48);
+      // Stage 2: Ground anchor hall & storefront atrium
+      addStagePart(group, geoCache.box(hallW, floorH, hallD), wallMat, 0, 0.16 + floorH * 0.5, -footD * 0.08, 'ground_floor');
+      addStagePart(group, geoCache.box(hallW * 0.55, floorH * 0.85, 0.58), mats.clearGlass, 0, 0.16 + floorH * 0.44, -footD * 0.08 + hallD * 0.5 + 0.22, 'ground_floor', 0, true, false);
+      addStagePart(group, geoCache.box(hallW * 0.46, floorH * 0.65, 0.14), mats.interiorGlow, 0, 0.16 + floorH * 0.36, -footD * 0.08 + hallD * 0.5 + 0.04, 'ground_floor', 0, false, false);
 
-      // 3 parallel vaulted roof ribs + spinning HVAC rotor
-      const roofY = 0.16 + hallH;
-      [-1.12, 0, 1.12].forEach((rx) => {
-        addPart(group, geoCache.box(0.76, 0.36, 2.75), mats.slateRoof, rx, roofY + 0.18, -0.38);
+      // Stage 3: Upper mall deck / cinema mezzanine levels (when floors >= 2)
+      let currentY = 0.16 + floorH;
+      for (let f = 1; f < floors; f++) {
+        const frac = f / Math.max(1, floors - 1);
+        const uW = hallW * 0.92;
+        const uD = hallD * 0.9;
+        addStagePart(group, geoCache.box(uW, floorH * 0.86, uD), wallMat, 0, currentY + floorH * 0.43, -footD * 0.08, 'upper_floors', frac);
+        addStagePart(group, geoCache.box(uW * 0.78, floorH * 0.48, uD + 0.06), windowMat, 0, currentY + floorH * 0.45, -footD * 0.08, 'upper_floors', frac, false, false);
+        currentY += floorH * 0.86;
+      }
+
+      // Stage 4: Fascia trim & vaulted skylight roof bays
+      addStagePart(group, geoCache.box(hallW + 0.14, 0.24, hallD + 0.12), trimMat, 0, currentY - 0.1, -footD * 0.08, 'roof');
+      [-hallW * 0.28, 0, hallW * 0.28].forEach((rx) => {
+        addStagePart(group, geoCache.box(hallW * 0.2, 0.32, hallD * 0.86), mats.slateRoof, rx, currentY + 0.16, -footD * 0.08, 'roof');
       });
-      const fan = addPart(group, geoCache.box(0.55, 0.06, 0.12), mats.navyTrim, 0, roofY + 0.42, -0.9, false, false);
+
+      // Stage 5: Canopy, pylon totem sign, HVAC rotors & solar arrays
+      addStagePart(group, geoCache.box(hallW * 0.62, 0.12, 0.82), accentMat, 0, 0.16 + floorH * 0.94, -footD * 0.08 + hallD * 0.5 + 0.28, 'finishing');
+      const fan = addStagePart(group, geoCache.box(0.5, 0.06, 0.12), mats.navyTrim, 0, currentY + 0.36, -footD * 0.18, 'finishing', 0, false, false);
       animRefs.rotorParts.push(fan);
 
-      // Rooftop solar panel array at level 2+
-      if (lv >= 2) {
-        [-1.0, 1.0].forEach((sx) => {
-          const panel = addPart(
-            group,
-            geoCache.box(1.12, 0.08, 1.25),
-            mats.skyBlueAccent,
-            sx,
-            roofY + 0.46,
-            -0.38,
-          );
+      addStagePart(group, geoCache.box(0.28, 1.9, 0.28), trimMat, -footW * 0.4, 1.08, footD * 0.4, 'finishing');
+      addStagePart(group, geoCache.box(0.58, 0.42, 0.18), accentMat, -footW * 0.4, 1.92, footD * 0.4, 'finishing');
+
+      if (isExec) {
+        [-hallW * 0.25, hallW * 0.25].forEach((sx) => {
+          const panel = addStagePart(group, geoCache.box(hallW * 0.24, 0.07, hallD * 0.36), mats.skyBlueAccent, sx, currentY + 0.4, -footD * 0.08, 'finishing');
           panel.rotation.x = 0.22;
         });
       }
-
-      // Tall illuminated pylon totem sign at front left
-      addPart(group, geoCache.box(0.32, 2.1, 0.32), mats.navyTrim, -1.72, 1.16, 1.72);
-      addPart(group, geoCache.box(0.62, 0.46, 0.2), mats.goldMetal, -1.72, 2.08, 1.72);
+      if (isLux) {
+        addStagePart(group, geoCache.box(hallW * 0.44, 0.42, hallD * 0.48), mats.clearGlass, 0, currentY + 0.36, -footD * 0.08, 'finishing', 0, false, false);
+      }
       break;
     }
 
     case 'hotel': {
-      // Flagship Grand Hotel Resort with porte-cochère, Art-Deco pilasters, infinity pool & crown
-      const floors = 4 + lv;
-      const towerH = floors * 0.92;
-      addPart(group, geoCache.box(4.35, 0.22, 4.35), mats.plazaStone, 0, 0.11, 0);
+      const floorH = 0.72 * fh;
+      const towerW = footW * 0.76;
+      const towerD = footD * 0.68;
 
-      // Porte-cochère arrival canopy with gold pillars
-      addPart(group, geoCache.box(2.45, 0.16, 1.32), mats.navyTrim, 0, 1.28, 1.56);
-      addPart(group, geoCache.box(2.52, 0.08, 1.38), mats.goldMetal, 0, 1.38, 1.56);
-      [-0.96, 0.96].forEach((px) => {
-        addPart(group, geoCache.cyl(0.11, 0.13, 1.08, 10), mats.goldMetal, px, 0.74, 2.02);
+      // Stage 1: Plaza resort foundation
+      addStagePart(group, geoCache.box(footW, 0.2, footD), mats.concreteFoundationMat, 0, 0.1, 0, 'foundation');
+
+      // Stage 2: Grand Lobby Podium & Porte-Cochère columns
+      const lobbyH = Math.max(0.95, floorH * 1.25);
+      addStagePart(group, geoCache.box(footW * 0.92, lobbyH, footD * 0.68), wallMat, 0, 0.2 + lobbyH * 0.5, -footD * 0.06, 'ground_floor');
+      addStagePart(group, geoCache.box(footW * 0.52, lobbyH * 0.68, 0.14), mats.interiorGlow, 0, 0.2 + lobbyH * 0.42, footD * 0.28 + 0.02, 'ground_floor', 0, false, false);
+      addStagePart(group, geoCache.box(footW * 0.62, 0.14, 1.02), trimMat, 0, 0.2 + lobbyH * 0.85, footD * 0.36, 'ground_floor');
+      [-footW * 0.24, footW * 0.24].forEach((px) => {
+        addStagePart(group, geoCache.cyl(0.1, 0.12, lobbyH * 0.78, 10), accentMat, px, 0.2 + lobbyH * 0.39, footD * 0.44, 'ground_floor');
       });
 
-      // Grand marble podium + warm lit lobby
-      addPart(group, geoCache.box(3.85, 1.32, 2.85), mats.creamStucco, 0, 0.88, -0.25);
-      addPart(group, geoCache.box(2.1, 0.88, 0.14), mats.interiorGlow, 0, 0.66, 1.18, false, false);
+      // Stage 3: Guestroom tower tiers (3..9 floors)
+      let currentY = 0.2 + lobbyH;
+      const upperCount = Math.max(2, floors - 1);
+      for (let f = 0; f < upperCount; f++) {
+        const frac = (f + 1) / upperCount;
+        addStagePart(group, geoCache.box(towerW, floorH, towerD), windowMat, 0, currentY + floorH * 0.5, -footD * 0.06, 'upper_floors', frac);
+        addStagePart(group, geoCache.box(towerW + 0.12, 0.07, towerD + 0.12), trimMat, 0, currentY + floorH - 0.035, -footD * 0.06, 'upper_floors', frac);
+        currentY += floorH;
+      }
 
-      // Champagne-and-glass luxury tower + Art-Deco pilasters
-      addPart(group, geoCache.box(2.8, towerH, 2.4), mats.glassFacade, 0, 1.54 + towerH / 2, -0.25);
-      [-1.44, 1.44].forEach((px) => {
-        addPart(group, geoCache.box(0.3, towerH + 0.38, 1.92), mats.creamStucco, px, 1.54 + towerH / 2, -0.25);
+      // Stage 4: Crown parapet & sky lounge roof
+      addStagePart(group, geoCache.box(towerW + 0.26, 0.22, towerD + 0.24), trimMat, 0, currentY + 0.11, -footD * 0.06, 'roof');
+      addStagePart(group, geoCache.box(towerW * 0.55, 0.52, towerD * 0.55), accentMat, 0, currentY + 0.48, -footD * 0.12, 'roof');
+
+      // Stage 5: Wing piers, porte-cochère gold lip, rooftop infinity pool & rotating crest
+      const towerHeight = upperCount * floorH;
+      const towerMidY = 0.2 + lobbyH + towerHeight * 0.5;
+      [-towerW * 0.5, towerW * 0.5].forEach((px) => {
+        addStagePart(group, geoCache.box(0.26, towerHeight + 0.3, towerD * 0.78), wallMat, px, towerMidY, -footD * 0.06, 'finishing');
       });
+      addFacadeAccentRibs(group, geoCache, mats, custom.facadeStyle, accentMat, towerW, towerD, towerHeight, towerMidY, -footD * 0.06, 'finishing');
+      addStagePart(group, geoCache.box(footW * 0.65, 0.08, 1.08), accentMat, 0, 0.2 + lobbyH * 0.94, footD * 0.36, 'finishing');
 
-      // Sky-lounge terrace + shimmering rooftop infinity pool
-      const roofY = 1.54 + towerH;
-      addPart(group, geoCache.box(3.1, 0.24, 2.65), mats.navyTrim, 0, roofY + 0.12, -0.25);
-      const pool = addPart(
-        group,
-        geoCache.box(1.8, 0.12, 1.18),
-        mats.fountainWater,
-        0,
-        roofY + 0.28,
-        0.25,
-        false,
-        true,
-      );
-      animRefs.pulseParts.push(pool);
-
-      // Gilded Art-Deco crown & rotating crest spire
-      addPart(group, geoCache.box(1.55, 0.66, 1.42), mats.goldMetal, 0, roofY + 0.56, -0.58);
-      if (lv >= 2) {
-        addPart(
+      if (isExec) {
+        const pool = addStagePart(
           group,
-          geoCache.cyl(0.08, 0.22, 1.45 + lv * 0.25, 8),
-          mats.goldMetal,
+          geoCache.box(towerW * 0.64, 0.11, towerD * 0.42),
+          mats.fountainWater,
           0,
-          roofY + 1.48,
-          -0.58,
+          currentY + 0.26,
+          footD * 0.08,
+          'finishing',
+          0,
+          false,
+          true,
         );
-        const crest = addPart(
+        animRefs.pulseParts.push(pool);
+      }
+
+      if (isLux) {
+        addStagePart(group, geoCache.cyl(0.08, 0.2, 1.55, 8), mats.goldMetal, 0, currentY + 1.48, -footD * 0.12, 'finishing');
+        const crest = addStagePart(
           group,
           new THREE.OctahedronGeometry(0.22, 0),
           mats.coinGold,
           0,
-          roofY + 2.3 + lv * 0.12,
-          -0.58,
+          currentY + 2.38,
+          -footD * 0.12,
+          'finishing',
+          0,
           false,
           false,
         );
         animRefs.rotorParts.push(crest);
       }
-      break;
-    }
-
-    case 'tech_campus': {
-      // Twin-Pavilion Innovation Hub with skybridge, solar courtyard & rotating satellite array
-      addPart(group, geoCache.box(4.4, 0.2, 4.4), mats.plazaStone, 0, 0.1, 0);
-      addPart(group, geoCache.box(3.8, 0.22, 1.3), mats.parkLawn, 0, 0.22, 1.35, false, true);
-
-      const wingH = 2.6 + lv * 0.45;
-      // Left & Right sleek glass R&D wings
-      addPart(group, geoCache.box(1.5, wingH, 2.85), mats.glassFacade, -1.2, 0.2 + wingH / 2, -0.25);
-      addPart(group, geoCache.box(1.5, wingH * 0.88, 2.85), mats.glassFacade, 1.2, 0.2 + (wingH * 0.88) / 2, -0.25);
-
-      // Brushed steel exoskeleton frames
-      addPart(group, geoCache.box(1.62, 0.16, 2.98), mats.brushedSteel, -1.2, 0.2 + wingH + 0.08, -0.25);
-      addPart(group, geoCache.box(1.62, 0.16, 2.98), mats.brushedSteel, 1.2, 0.2 + wingH * 0.88 + 0.08, -0.25);
-
-      // Elevated glazed skybridge connecting both pavilions
-      const bridgeY = 1.65 + lv * 0.15;
-      addPart(group, geoCache.box(1.2, 0.68, 1.15), mats.clearGlass, 0, bridgeY, -0.25, true, false);
-      addPart(group, geoCache.box(1.28, 0.12, 1.25), mats.skyBlueAccent, 0, bridgeY + 0.38, -0.25);
-      addPart(group, geoCache.box(1.28, 0.12, 1.25), mats.navyTrim, 0, bridgeY - 0.38, -0.25);
-
-      // Rooftop solar deck & rotating radar/dish on main wing
-      const roofY = 0.2 + wingH + 0.16;
-      const dishBase = addPart(group, geoCache.cyl(0.18, 0.25, 0.55, 10), mats.navyTrim, -1.2, roofY + 0.28, -0.3);
-      const dish = addPart(group, geoCache.cone(0.52, 0.28, 12), mats.goldMetal, -1.2, roofY + 0.65, -0.3);
-      dish.rotation.x = 0.45;
-      animRefs.rotorParts.push(dish, dishBase);
-
-      if (lv >= 3) {
-        const panel = addPart(group, geoCache.box(1.1, 0.08, 1.4), mats.skyBlueAccent, 1.2, 0.2 + wingH * 0.88 + 0.25, -0.25);
-        panel.rotation.x = 0.2;
-      }
-      break;
-    }
-
-    case 'landmark_tower': {
-      // Soaring Tapered Gilded Supertall Landmark Spire
-      const tier1H = 2.4 + lv * 0.28;
-      const tier2H = 2.5 + lv * 0.34;
-      const tier3H = 2.1 + lv * 0.38;
-
-      // Grand stepped octagonal plinth & illuminated plaza colonnade
-      addPart(group, geoCache.box(4.45, 0.26, 4.45), mats.navyTrim, 0, 0.13, 0);
-      addPart(group, geoCache.box(4.15, 0.22, 4.15), mats.plazaStone, 0, 0.34, 0);
-      addPart(group, geoCache.cyl(1.9, 2.1, 0.72, 8), mats.interiorGlow, 0, 0.78, 0, false, false);
-
-      // Tier 1: Wide Sapphire-and-Gold Base Tower
-      addPart(group, geoCache.cyl(1.58, 1.82, tier1H, 8), mats.glassFacade, 0, 0.45 + tier1H / 2, 0);
-      addPart(group, geoCache.cyl(1.66, 1.66, 0.18, 8), mats.goldMetal, 0, 0.45 + tier1H, 0);
-
-      // Tier 2: Mid-rise tapered shaft
-      const t2Base = 0.45 + tier1H + 0.09;
-      addPart(group, geoCache.cyl(1.12, 1.45, tier2H, 8), mats.glassFacade, 0, t2Base + tier2H / 2, 0);
-      addPart(group, geoCache.cyl(1.25, 1.25, 0.24, 16), mats.goldMetal, 0, t2Base + tier2H, 0);
-
-      // Tier 3: Sky Observation Deck & Crown
-      const t3Base = t2Base + tier2H + 0.12;
-      addPart(group, geoCache.cyl(1.32, 1.18, 0.48, 16), mats.clearGlass, 0, t3Base + 0.24, 0, true, false);
-      addPart(group, geoCache.cyl(0.68, 0.98, tier3H, 8), mats.navyTrim, 0, t3Base + 0.48 + tier3H / 2, 0);
-
-      // Gilded Crown Mast + Rotating Gem Beacon
-      const spireBase = t3Base + 0.48 + tier3H;
-      addPart(group, geoCache.cyl(0.08, 0.28, 1.9 + lv * 0.22, 8), mats.goldMetal, 0, spireBase + 0.95, 0);
-      const crownGem = addPart(
-        group,
-        new THREE.OctahedronGeometry(0.32, 0),
-        mats.coinGold,
-        0,
-        spireBase + 2.05 + lv * 0.22,
-        0,
-        false,
-        false,
-      );
-      animRefs.rotorParts.push(crownGem);
-      animRefs.pulseParts.push(crownGem);
       break;
     }
   }
@@ -627,6 +802,7 @@ export function createBuildingMesh(
 
 export interface AnimatedCar {
   mesh: THREE.Group;
+  routeType: 'inner_loop' | 'mid_loop' | 'west_avenue' | 'east_avenue';
   loopRadius: number;
   speed: number;
   progress: number;
@@ -638,23 +814,46 @@ export interface AnimatedCloud {
   speed: number;
 }
 
+export interface AnimatedPedestrian {
+  startX: number;
+  startZ: number;
+  endX: number;
+  endZ: number;
+  progress: number;
+  speed: number;
+  forward: boolean;
+  phaseOffset: number;
+  zoneGroup: 'plaza' | 'commercial' | 'touristic' | 'residential';
+}
+
+export interface DistrictTotemRuntime {
+  districtId: DistrictId;
+  group: THREE.Group;
+  hitMesh: THREE.Mesh;
+  beaconOrb: THREE.Mesh;
+  ringMesh: THREE.Mesh;
+  accentMat: THREE.MeshStandardMaterial;
+}
+
 export interface CityWorldAnimations {
   cars: AnimatedCar[];
   clouds: AnimatedCloud[];
   waterJet: THREE.Mesh;
   spireOrb: THREE.Mesh;
   nightStars: THREE.Points;
+  pedestrians: AnimatedPedestrian[];
+  pedLegsInst: THREE.InstancedMesh;
+  pedTorsoInst: THREE.InstancedMesh;
+  pedHeadInst: THREE.InstancedMesh;
+  districtTotems: Record<DistrictId, DistrictTotemRuntime>;
+  clickableDistrictMeshes: THREE.Mesh[];
+  rainLines: THREE.LineSegments;
+  rainPositions: Float32Array;
+  rainMaxCount: number;
+  rainSplashInst: THREE.InstancedMesh;
+  rainSplashPositions: Array<{ x: number; z: number; phase: number }>;
 }
 
-/**
- * Builds the complete static & ambiently animated city world:
- * - Expansive meadow terrain
- * - Elevated sidewalk curbs & asphalt avenues with zebra crosswalks
- * - Central Plaza fountain monument
- * - 4 Cardinal landscaped city parks with benches
- * - Instanced multi-tier trees & swan-neck boulevard streetlamps
- * - Composite mini-cars & drifting low-poly clouds + night starfield
- */
 export function createCityWorldStatic(
   scene: THREE.Scene,
   geoCache: CityGeometryCache,
@@ -664,20 +863,17 @@ export function createCityWorldStatic(
   const worldGroup = new THREE.Group();
   worldGroup.name = 'DigivoraCityWorld';
 
-  // 1. Expansive lush meadow ground (210x210) blending into horizon fog
   const meadow = new THREE.Mesh(geoCache.plane(210, 210), mats.grass);
   meadow.rotation.x = -Math.PI / 2;
   meadow.position.y = -0.05;
   meadow.receiveShadow = true;
   worldGroup.add(meadow);
 
-  // 2. Elevated travertine sidewalk district deck (43.8 x 43.8)
-  const citySlab = new THREE.Mesh(geoCache.box(43.8, 0.14, 43.8), mats.sidewalk);
+  const citySlab = new THREE.Mesh(geoCache.box(59.2, 0.14, 44.4), mats.sidewalk);
   citySlab.position.y = -0.05;
   citySlab.receiveShadow = true;
   worldGroup.add(citySlab);
 
-  // 3. Asphalt Road Network (sits cleanly at y = 0.028 above sidewalk deck border with curb trim)
   const addRoad = (w: number, l: number, x: number, z: number, rotate90 = false) => {
     const road = new THREE.Mesh(geoCache.box(w, 0.03, l), mats.asphalt);
     road.position.set(x, 0.028, z);
@@ -686,19 +882,20 @@ export function createCityWorldStatic(
     worldGroup.add(road);
   };
 
-  // Inner loop & cross avenues at ±4.8
   addRoad(2.4, 42.6, -4.8, 0, false);
   addRoad(2.4, 42.6, 4.8, 0, false);
-  addRoad(2.4, 42.6, 0, -4.8, true);
-  addRoad(2.4, 42.6, 0, 4.8, true);
+  addRoad(2.4, 57.6, 0, -4.8, true);
+  addRoad(2.4, 57.6, 0, 4.8, true);
 
-  // Outer ring boulevard at ±19.4
   addRoad(2.4, 41.4, -19.4, 0, false);
   addRoad(2.4, 41.4, 19.4, 0, false);
-  addRoad(2.4, 41.4, 0, -19.4, true);
-  addRoad(2.4, 41.4, 0, 19.4, true);
+  addRoad(2.4, 57.6, 0, -19.4, true);
+  addRoad(2.4, 57.6, 0, 19.4, true);
 
-  // Zebra Crosswalk pads at key plaza & boulevard intersections
+  // Outer West Industrial & East Touristic boulevard extensions
+  addRoad(2.4, 41.4, -28.0, 0, false);
+  addRoad(2.4, 41.4, 28.0, 0, false);
+
   const cwGeo = geoCache.plane(2.3, 1.15);
   const crosswalkSpecs: Array<[number, number, number]> = [
     [-4.8, -2.5, 0],
@@ -713,6 +910,10 @@ export function createCityWorldStatic(
     [4.8, -17.2, 0],
     [-4.8, 17.2, 0],
     [4.8, 17.2, 0],
+    [-19.4, -2.5, 0],
+    [19.4, -2.5, 0],
+    [-19.4, 2.5, 0],
+    [19.4, 2.5, 0],
   ];
   crosswalkSpecs.forEach(([cx, cz, rot]) => {
     const cw = new THREE.Mesh(cwGeo, mats.crosswalk);
@@ -723,7 +924,6 @@ export function createCityWorldStatic(
     worldGroup.add(cw);
   });
 
-  // 4. Four Cardinal Landscaped City Parks at (0, ±12.1) and (±12.1, 0)
   const parkCoords = [
     [0, -12.1],
     [0, 12.1],
@@ -748,7 +948,6 @@ export function createCityWorldStatic(
     pathEW.receiveShadow = true;
     worldGroup.add(pathEW);
 
-    // Central park monument planter
     const planter = new THREE.Mesh(geoCache.cyl(0.92, 1.05, 0.28, 12), mats.creamStucco);
     planter.position.set(px, 0.18, pz);
     planter.castShadow = true;
@@ -760,16 +959,168 @@ export function createCityWorldStatic(
     worldGroup.add(flowerBed);
 
     benchLocations.push(
-      [px - 1.3, pz - 0.85, 0],
-      [px + 1.3, pz + 0.85, Math.PI],
+      [px - 1.35, pz - 0.9, 0],
+      [px + 1.35, pz + 0.9, Math.PI],
     );
   }
 
-  // 5. Central City Plaza
+  // --- NON-BUILDABLE NEIGHBORHOOD SHOPS, GREEN SPACES & DISTRICT LANDMARKS ---
+  const addNeighborhoodShop = (
+    x: number,
+    z: number,
+    rotY: number,
+    w: number,
+    h: number,
+    d: number,
+    wallMat: THREE.Material,
+    awningMat: THREE.Material,
+  ) => {
+    const sg = new THREE.Group();
+    addPart(sg, geoCache.box(w + 0.3, 0.14, d + 0.3), mats.plazaStone, 0, 0.07, 0, false, true);
+    addPart(sg, geoCache.box(w, h, d), wallMat, 0, 0.14 + h * 0.5, 0, true, true);
+    addPart(sg, geoCache.box(w + 0.14, 0.14, d + 0.14), mats.navyTrim, 0, 0.14 + h + 0.07, 0, true, true);
+    // Illuminated shopfront glass + striped awning
+    addPart(sg, geoCache.box(w * 0.72, h * 0.45, 0.06), mats.interiorGlow, 0, 0.14 + h * 0.3, d * 0.5 + 0.02, false, false);
+    const awning = addPart(sg, geoCache.box(w * 0.86, 0.08, 0.58), awningMat, 0, 0.14 + h * 0.62, d * 0.5 + 0.25, true, false);
+    awning.rotation.x = 0.26;
+    // Outdoor cafe bistro table
+    addPart(sg, geoCache.cyl(0.24, 0.24, 0.05, 8), mats.creamStucco, w * 0.24, 0.52, d * 0.5 + 0.46, false, false);
+    addPart(sg, geoCache.cyl(0.04, 0.05, 0.42, 6), mats.navyTrim, w * 0.24, 0.29, d * 0.5 + 0.46, false, false);
+    sg.position.set(x, 0, z);
+    sg.rotation.y = rotY;
+    worldGroup.add(sg);
+  };
+
+  // East Commercial Boutique Promenade at (24.4, 0) & (24.4, -15.0)
+  const eastPlaza = new THREE.Mesh(geoCache.box(5.2, 0.08, 6.2), mats.plazaStone);
+  eastPlaza.position.set(24.4, 0.04, 0);
+  eastPlaza.receiveShadow = true;
+  worldGroup.add(eastPlaza);
+  addNeighborhoodShop(23.7, -1.6, Math.PI / 2, 1.9, 1.35, 1.4, mats.creamStucco, mats.shopAwningRed);
+  addNeighborhoodShop(24.9, 1.5, -Math.PI / 2, 2.0, 1.65, 1.45, mats.warmBrick, mats.shopAwningBlue);
+  const eastCornerGreen = new THREE.Mesh(geoCache.box(5.2, 0.08, 5.2), mats.parkLawn);
+  eastCornerGreen.position.set(24.4, 0.04, -15.0);
+  eastCornerGreen.receiveShadow = true;
+  worldGroup.add(eastCornerGreen);
+  addNeighborhoodShop(24.4, -15.0, 0, 2.4, 1.45, 1.6, mats.creamStucco, mats.shopAwningAmber);
+
+  // South Touristic Riviera Pergola & Waterfront Lounge at (24.4, 15.0)
+  const rivieraDeck = new THREE.Mesh(geoCache.box(5.2, 0.08, 5.4), mats.plazaStone);
+  rivieraDeck.position.set(24.4, 0.04, 15.0);
+  rivieraDeck.receiveShadow = true;
+  worldGroup.add(rivieraDeck);
+  const rivieraPool = new THREE.Mesh(geoCache.box(2.4, 0.14, 1.6), mats.fountainWater);
+  rivieraPool.position.set(24.4, 0.11, 15.5);
+  worldGroup.add(rivieraPool);
+  addNeighborhoodShop(24.4, 13.5, 0, 2.3, 1.25, 1.25, mats.creamStucco, mats.shopAwningBlue);
+
+  // North Residential Pocket Park Gazebo at (0, -12.1)
+  const gazeboGroup = new THREE.Group();
+  addPart(gazeboGroup, geoCache.cyl(0.95, 1.0, 0.12, 8), mats.nordicTimber, 0, 0.34, 0, false, true);
+  [0, 1, 2, 3].forEach((ci) => {
+    const a = (ci * Math.PI) / 2 + Math.PI / 4;
+    addPart(gazeboGroup, geoCache.cyl(0.05, 0.06, 1.1, 6), mats.creamStucco, Math.cos(a) * 0.72, 0.92, Math.sin(a) * 0.72, true, false);
+  });
+  addPart(gazeboGroup, geoCache.cone(1.18, 0.65, 8), mats.terracotta, 0, 1.76, 0, true, false);
+  gazeboGroup.position.set(1.75, 0, -13.6);
+  worldGroup.add(gazeboGroup);
+
+  // West Industrial Logistics Yard & Eco-Buffers at (-24.4, 0), (-24.4, -15), (-24.4, 15)
+  const westYard = new THREE.Mesh(geoCache.box(5.2, 0.08, 6.2), mats.plazaStone);
+  westYard.position.set(-24.4, 0.04, 0);
+  westYard.receiveShadow = true;
+  worldGroup.add(westYard);
+  const depotGroup = new THREE.Group();
+  addPart(depotGroup, geoCache.box(2.6, 1.45, 2.2), mats.brushedSteel, 0, 0.78, -0.9, true, true);
+  addPart(depotGroup, geoCache.box(2.74, 0.18, 2.34), mats.navyTrim, 0, 1.56, -0.9, true, false);
+  addPart(depotGroup, geoCache.box(1.1, 0.58, 0.65), mats.shopAwningAmber, -0.8, 0.37, 1.4, true, true);
+  addPart(depotGroup, geoCache.box(1.1, 0.58, 0.65), mats.emeraldAccent, 0.6, 0.37, 1.4, true, true);
+  addPart(depotGroup, geoCache.box(1.1, 0.58, 0.65), mats.skyBlueAccent, -0.1, 0.95, 1.4, true, false);
+  depotGroup.position.set(-24.4, 0, 0);
+  worldGroup.add(depotGroup);
+
+  const westNorthPark = new THREE.Mesh(geoCache.box(5.0, 0.08, 5.0), mats.parkLawn);
+  westNorthPark.position.set(-24.4, 0.04, -15.0);
+  westNorthPark.receiveShadow = true;
+  worldGroup.add(westNorthPark);
+
+  const westSouthPark = new THREE.Mesh(geoCache.box(5.0, 0.08, 5.0), mats.parkLawn);
+  westSouthPark.position.set(-24.4, 0.04, 15.0);
+  westSouthPark.receiveShadow = true;
+  worldGroup.add(westSouthPark);
+
+  // 4 Street Bus Shelters along boulevard edges
+  const shelterSpots: Array<[number, number, number]> = [
+    [-12.1, -3.15, 0],
+    [12.1, 3.15, Math.PI],
+    [-3.15, 12.1, -Math.PI / 2],
+    [3.15, -12.1, Math.PI / 2],
+  ];
+  shelterSpots.forEach(([sx, sz, rot]) => {
+    const sh = new THREE.Group();
+    addPart(sh, geoCache.box(1.35, 0.06, 0.55), mats.navyTrim, 0, 0.95, 0, true, false);
+    addPart(sh, geoCache.box(1.25, 0.85, 0.06), mats.clearGlass, 0, 0.48, -0.22, false, false);
+    addPart(sh, geoCache.box(0.06, 0.9, 0.06), mats.brushedSteel, -0.58, 0.48, -0.22, false, false);
+    addPart(sh, geoCache.box(0.06, 0.9, 0.06), mats.brushedSteel, 0.58, 0.48, -0.22, false, false);
+    addPart(sh, geoCache.box(0.9, 0.1, 0.25), mats.darkTimber, 0, 0.26, 0.05, false, false);
+    sh.position.set(sx, 0.06, sz);
+    sh.rotation.y = rot;
+    worldGroup.add(sh);
+  });
+
+  // 4 Interactive Clickable 3D District Totems (Layer 1)
+  const districtTotems = {} as Record<DistrictId, DistrictTotemRuntime>;
+  const clickableDistrictMeshes: THREE.Mesh[] = [];
+  (Object.keys(DISTRICT_CENTERS) as DistrictId[]).forEach((did) => {
+    const cfg = DISTRICT_CENTERS[did];
+    const tg = new THREE.Group();
+    tg.position.set(cfg.totemX, 0.04, cfg.totemZ);
+
+    const accentMat = new THREE.MeshStandardMaterial({
+      color: cfg.accentHex,
+      emissive: cfg.accentHex,
+      emissiveIntensity: 0.45,
+      roughness: 0.28,
+      metalness: 0.35,
+    });
+
+    addPart(tg, geoCache.cyl(0.64, 0.74, 0.24, 12), mats.plazaStone, 0, 0.12, 0, true, true);
+    addPart(tg, geoCache.cyl(0.14, 0.2, 1.55, 8), mats.navyTrim, 0, 0.95, 0, true, false);
+    const ringMesh = addPart(tg, new THREE.TorusGeometry(0.46, 0.055, 8, 20), accentMat, 0, 1.85, 0, false, false);
+    const beaconOrb = addPart(tg, new THREE.OctahedronGeometry(0.3, 0), accentMat, 0, 2.28, 0, false, false);
+
+    const hitMesh = new THREE.Mesh(
+      geoCache.cyl(0.88, 0.88, 2.9, 10),
+      new THREE.MeshBasicMaterial({ visible: false }),
+    );
+    hitMesh.position.set(0, 1.45, 0);
+    hitMesh.layers.set(1);
+    hitMesh.userData.districtId = did;
+    tg.add(hitMesh);
+
+    worldGroup.add(tg);
+    clickableDistrictMeshes.push(hitMesh);
+    districtTotems[did] = {
+      districtId: did,
+      group: tg,
+      hitMesh,
+      beaconOrb,
+      ringMesh,
+      accentMat,
+    };
+  });
+
   const plaza = createCentralPlaza(geoCache, mats);
   worldGroup.add(plaza.group);
 
-  // 6. Instanced Park Benches (Street Furniture)
+  // Additional park benches on outer green corners
+  benchLocations.push(
+    [22.4, -14.2, Math.PI / 2],
+    [22.4, 15.0, Math.PI / 2],
+    [-22.6, -15.0, -Math.PI / 2],
+    [-22.6, 15.0, -Math.PI / 2],
+  );
+
   const benchSeatGeo = geoCache.box(0.88, 0.1, 0.36);
   const benchBackGeo = geoCache.box(0.88, 0.24, 0.08);
   const benchLegGeo = geoCache.box(0.76, 0.16, 0.28);
@@ -793,11 +1144,7 @@ export function createCityWorldStatic(
     dummy.updateMatrix();
     legInst.setMatrixAt(idx, dummy.matrix);
 
-    dummy.position.set(
-      bx - Math.sin(rot) * 0.14,
-      0.38,
-      bz - Math.cos(rot) * 0.14,
-    );
+    dummy.position.set(bx - Math.sin(rot) * 0.14, 0.38, bz - Math.cos(rot) * 0.14);
     dummy.updateMatrix();
     backInst.setMatrixAt(idx, dummy.matrix);
   });
@@ -809,33 +1156,46 @@ export function createCityWorldStatic(
   legInst.computeBoundingSphere();
   worldGroup.add(seatInst, backInst, legInst);
 
-  // 7. Instanced 2-Tier Stylized Trees
-  const treeLocations: Array<[number, number, number]> = [];
+  // Rich Foliage & Blossom Trees
+  const treeLocations: Array<[number, number, number, boolean]> = [];
   for (const [px, pz] of parkCoords) {
+    const isBlossomPark = pz > 0; // South Riviera blossom accents
     treeLocations.push(
-      [px - 2.2, pz - 2.2, 0.96],
-      [px + 2.2, pz - 2.2, 1.04],
-      [px - 2.2, pz + 2.2, 1.0],
-      [px + 2.2, pz + 2.2, 0.92],
+      [px - 2.2, pz - 2.2, 0.96, isBlossomPark],
+      [px + 2.2, pz - 2.2, 1.04, false],
+      [px - 2.2, pz + 2.2, 1.0, false],
+      [px + 2.2, pz + 2.2, 0.92, isBlossomPark],
     );
   }
   for (const sx of [-1, 1]) {
     for (const sz of [-1, 1]) {
       treeLocations.push(
-        [sx * 12.1, sz * 12.1, 0.86],
-        [sx * 12.1, sz * 6.9, 0.78],
-        [sx * 6.9, sz * 12.1, 0.82],
+        [sx * 12.1, sz * 12.1, 0.86, false],
+        [sx * 12.1, sz * 6.9, 0.78, sz > 0],
+        [sx * 6.9, sz * 12.1, 0.82, sz > 0],
       );
     }
   }
+  // Outer block corner trees
+  treeLocations.push(
+    [22.4, -16.6, 0.94, false],
+    [26.0, -16.6, 0.88, false],
+    [22.4, 16.8, 0.96, true],
+    [26.0, 16.8, 1.02, true],
+    [-22.4, -16.6, 0.95, false],
+    [-26.0, -13.4, 0.9, false],
+    [-22.4, 16.6, 0.92, false],
+    [-26.0, 13.4, 0.88, false],
+  );
+
   const perimeterCount = isLowEndMobile ? 64 : 96;
   for (let i = 0; i < perimeterCount; i++) {
     const angle = (i / perimeterCount) * Math.PI * 2;
-    const ring = i % 2 === 0 ? 27.5 + (i % 5) * 2.4 : 36 + (i % 7) * 3.2;
-    const tx = Math.cos(angle) * ring + Math.sin(i * 3.1) * 2.0;
-    const tz = Math.sin(angle) * ring + Math.cos(i * 2.7) * 2.0;
+    const ring = i % 2 === 0 ? 33.5 + (i % 5) * 2.4 : 41 + (i % 7) * 3.0;
+    const tx = Math.cos(angle) * ring + Math.sin(i * 3.1) * 1.8;
+    const tz = Math.sin(angle) * ring + Math.cos(i * 2.7) * 1.8;
     const scale = 1.05 + ((i * 17) % 32) / 100;
-    treeLocations.push([tx, tz, scale]);
+    treeLocations.push([tx, tz, scale, false]);
   }
 
   const trunkGeo = geoCache.cyl(0.13, 0.2, 1.05, 7);
@@ -855,7 +1215,7 @@ export function createCityWorldStatic(
   const color = new THREE.Color();
   const foliagePalette = [0x2d7a4a, 0x3b8f56, 0x4ca363, 0x266c41];
 
-  treeLocations.forEach(([tx, tz, s], idx) => {
+  treeLocations.forEach(([tx, tz, s, isBlossom], idx) => {
     dummy.position.set(tx, 0.52 * s, tz);
     dummy.scale.set(s, s, s);
     dummy.rotation.set(0, (idx * 1.1) % (Math.PI * 2), 0);
@@ -872,7 +1232,11 @@ export function createCityWorldStatic(
     dummy.updateMatrix();
     canopyInst2.setMatrixAt(idx, dummy.matrix);
 
-    color.setHex(foliagePalette[idx % foliagePalette.length]);
+    if (isBlossom) {
+      color.setHex(0xf472b6);
+    } else {
+      color.setHex(foliagePalette[idx % foliagePalette.length]);
+    }
     canopyInst1.setColorAt(idx, color);
     color.offsetHSL(0, 0, 0.04);
     canopyInst2.setColorAt(idx, color);
@@ -888,10 +1252,16 @@ export function createCityWorldStatic(
   canopyInst2.computeBoundingSphere();
   worldGroup.add(trunkInst, canopyInst1, canopyInst2);
 
-  // 8. Instanced Boulevard Streetlamps with overhanging arm & lantern globe
+  // Streetlights across inner + outer avenues
   const lampPositions: Array<[number, number, number]> = [];
   [-15, -9, 9, 15].forEach((pos) => {
     lampPositions.push([pos, -3.4, 0], [pos, 3.4, Math.PI], [-3.4, pos, Math.PI / 2], [3.4, pos, -Math.PI / 2]);
+  });
+  [-12, -6, 6, 12].forEach((pos) => {
+    lampPositions.push([-20.8, pos, -Math.PI / 2], [20.8, pos, Math.PI / 2]);
+  });
+  [-21, -9, 9, 21].forEach((pos) => {
+    lampPositions.push([pos, -20.8, 0], [pos, 20.8, Math.PI]);
   });
 
   const poleGeo = geoCache.cyl(0.05, 0.09, 1.95, 6);
@@ -928,67 +1298,229 @@ export function createCityWorldStatic(
   bulbInst.computeBoundingSphere();
   worldGroup.add(poleInst, armInst, bulbInst);
 
-  // 9. Animated Mini City Vehicles (Sedans, Taxis & Delivery Vans)
-  const carColors = [0xd4af37, 0x3b82f6, 0xef4444, 0xf8fafc, 0x10b981, 0xf59e0b, 0x6366f1, 0xe11d48];
+  // Expanded City Traffic (14 vehicles: sedans, taxis, vans & city buses with headlights)
+  const carColors = [
+    0xd4af37, 0x3b82f6, 0xef4444, 0xf8fafc, 0x10b981, 0xf59e0b, 0x6366f1,
+    0xe11d48, 0xfacc15, 0x0ea5e9, 0xf97316, 0x14b8a6, 0xeab308, 0x8b5cf6,
+  ];
   const cars: AnimatedCar[] = [];
-  const carCount = isLowEndMobile ? 6 : 8;
+  const carCount = 14;
 
   for (let i = 0; i < carCount; i++) {
     const carGroup = new THREE.Group();
-    const isVan = i % 3 === 2;
+    const isBus = i === 4 || i === 11;
+    const isVan = !isBus && i % 3 === 2;
     const bodyMat = new THREE.MeshStandardMaterial({
-      color: carColors[i % carColors.length],
+      color: isBus ? 0x0284c7 : carColors[i % carColors.length],
       roughness: 0.32,
       metalness: 0.42,
     });
 
-    addPart(carGroup, geoCache.box(0.46, isVan ? 0.32 : 0.2, 0.88), bodyMat, 0, isVan ? 0.24 : 0.18, 0, !isLowEndMobile, false);
-    addPart(carGroup, geoCache.box(0.38, 0.18, isVan ? 0.32 : 0.44), mats.clearGlass, 0, isVan ? 0.38 : 0.35, isVan ? 0.18 : -0.04, false, false);
-    // Warm glowing headlights
-    addPart(carGroup, geoCache.box(0.1, 0.07, 0.04), mats.lampBulb, -0.14, 0.17, 0.45, false, false);
-    addPart(carGroup, geoCache.box(0.1, 0.07, 0.04), mats.lampBulb, 0.14, 0.17, 0.45, false, false);
+    const len = isBus ? 1.38 : 0.88;
+    const bodyH = isBus ? 0.42 : isVan ? 0.32 : 0.2;
+    const bodyY = isBus ? 0.3 : isVan ? 0.24 : 0.18;
+    addPart(carGroup, geoCache.box(0.48, bodyH, len), bodyMat, 0, bodyY, 0, !isLowEndMobile, false);
+
+    if (isBus) {
+      addPart(carGroup, geoCache.box(0.49, 0.16, 1.15), mats.clearGlass, 0, 0.38, 0.04, false, false);
+      addPart(carGroup, geoCache.box(0.44, 0.05, 1.3), mats.creamStucco, 0, 0.53, 0, false, false);
+    } else {
+      addPart(
+        carGroup,
+        geoCache.box(0.38, 0.18, isVan ? 0.32 : 0.44),
+        mats.clearGlass,
+        0,
+        isVan ? 0.38 : 0.35,
+        isVan ? 0.18 : -0.04,
+        false,
+        false,
+      );
+    }
+
+    const headZ = len * 0.5 + 0.02;
+    addPart(carGroup, geoCache.box(0.1, 0.07, 0.04), mats.carHeadlightMat, -0.14, 0.18, headZ, false, false);
+    addPart(carGroup, geoCache.box(0.1, 0.07, 0.04), mats.carHeadlightMat, 0.14, 0.18, headZ, false, false);
 
     const wheelGeo = geoCache.cyl(0.09, 0.09, 0.08, 8);
+    const wzOff = isBus ? 0.46 : 0.26;
     [
-      [-0.23, 0.26],
-      [0.23, 0.26],
-      [-0.23, -0.26],
-      [0.23, -0.26],
+      [-0.24, wzOff],
+      [0.24, wzOff],
+      [-0.24, -wzOff],
+      [0.24, -wzOff],
     ].forEach(([wx, wz]) => {
       const w = addPart(carGroup, wheelGeo, mats.navyTrim, wx, 0.09, wz, false, false);
       w.rotation.z = Math.PI / 2;
     });
 
     worldGroup.add(carGroup);
-    const onInner = i < carCount / 2;
+    let routeType: AnimatedCar['routeType'] = 'inner_loop';
+    let loopRadius = 4.8;
+    let speed = 0.042;
+    if (i >= 4 && i < 10) {
+      routeType = 'mid_loop';
+      loopRadius = 19.4;
+      speed = isBus ? 0.019 : 0.025;
+    } else if (i >= 10 && i < 12) {
+      routeType = 'west_avenue';
+      loopRadius = 28.0;
+      speed = isBus ? 0.036 : 0.048;
+    } else if (i >= 12) {
+      routeType = 'east_avenue';
+      loopRadius = 28.0;
+      speed = 0.046;
+    }
+
     cars.push({
       mesh: carGroup,
-      loopRadius: onInner ? 4.8 : 19.4,
-      speed: onInner ? 0.042 : 0.025,
+      routeType,
+      loopRadius,
+      speed,
       progress: (i / carCount) % 1,
       clockwise: i % 2 === 0,
     });
   }
 
-  // 10. Drifting Stylized Low-Poly Clouds high overhead
+  // Instanced Walking Pedestrians (Max 48 — 3 InstancedMeshes total)
+  const pedestrianRoutes: Array<{
+    sx: number;
+    sz: number;
+    ex: number;
+    ez: number;
+    zoneGroup: AnimatedPedestrian['zoneGroup'];
+  }> = [
+    // Plaza & Inner Sidewalks
+    { sx: -3.2, sz: -3.4, ex: 3.2, ez: -3.4, zoneGroup: 'plaza' },
+    { sx: 3.2, sz: 3.4, ex: -3.2, ez: 3.4, zoneGroup: 'plaza' },
+    { sx: -3.4, sz: -3.2, ex: -3.4, ez: 3.2, zoneGroup: 'plaza' },
+    { sx: 3.4, sz: 3.2, ex: 3.4, ez: -3.2, zoneGroup: 'plaza' },
+    { sx: -2.6, sz: -2.6, ex: 2.6, ez: -2.6, zoneGroup: 'plaza' },
+    { sx: -2.6, sz: 2.6, ex: 2.6, ez: 2.6, zoneGroup: 'plaza' },
+    { sx: -2.6, sz: -2.6, ex: -2.6, ez: 2.6, zoneGroup: 'plaza' },
+    { sx: 2.6, sz: -2.6, ex: 2.6, ez: 2.6, zoneGroup: 'plaza' },
+    // East Commercial Zone
+    { sx: 9.2, sz: -3.4, ex: 17.5, ez: -3.4, zoneGroup: 'commercial' },
+    { sx: 9.2, sz: 3.4, ex: 17.5, ez: 3.4, zoneGroup: 'commercial' },
+    { sx: 11.4, sz: -2.8, ex: 11.4, ez: 2.8, zoneGroup: 'commercial' },
+    { sx: 12.8, sz: -2.8, ex: 12.8, ez: 2.8, zoneGroup: 'commercial' },
+    { sx: 22.8, sz: -2.6, ex: 22.8, ez: 2.6, zoneGroup: 'commercial' },
+    { sx: 25.8, sz: -2.6, ex: 25.8, ez: 2.6, zoneGroup: 'commercial' },
+    { sx: 22.4, sz: -13.0, ex: 26.2, ez: -13.0, zoneGroup: 'commercial' },
+    { sx: 18.0, sz: -17.5, ex: 18.0, ez: -7.0, zoneGroup: 'commercial' },
+    // South Touristic Riviera
+    { sx: -3.4, sz: 9.2, ex: -3.4, ez: 17.5, zoneGroup: 'touristic' },
+    { sx: 3.4, sz: 9.2, ex: 3.4, ez: 17.5, zoneGroup: 'touristic' },
+    { sx: -2.8, sz: 11.5, ex: 2.8, ez: 11.5, zoneGroup: 'touristic' },
+    { sx: -2.8, sz: 12.7, ex: 2.8, ez: 12.7, zoneGroup: 'touristic' },
+    { sx: 22.4, sz: 16.5, ex: 26.4, ez: 16.5, zoneGroup: 'touristic' },
+    { sx: 22.2, sz: 12.6, ex: 26.2, ez: 12.6, zoneGroup: 'touristic' },
+    { sx: 6.5, sz: 17.8, ex: 17.5, ez: 17.8, zoneGroup: 'touristic' },
+    // North Residential Park & Walkways
+    { sx: -3.4, sz: -17.5, ex: -3.4, ez: -9.2, zoneGroup: 'residential' },
+    { sx: 3.4, sz: -17.5, ex: 3.4, ez: -9.2, zoneGroup: 'residential' },
+    { sx: -2.8, sz: -11.5, ex: 2.8, ez: -11.5, zoneGroup: 'residential' },
+    { sx: -2.8, sz: -12.7, ex: 2.8, ez: -12.7, zoneGroup: 'residential' },
+    { sx: -17.5, sz: -3.4, ex: -9.2, ez: -3.4, zoneGroup: 'residential' },
+    { sx: -17.5, sz: 3.4, ex: -9.2, ez: 3.4, zoneGroup: 'residential' },
+  ];
+
+  const maxPedestrians = 48;
+  const pedestrians: AnimatedPedestrian[] = [];
+  const pedLegsGeo = geoCache.box(0.11, 0.22, 0.1);
+  const pedTorsoGeo = geoCache.box(0.16, 0.24, 0.12);
+  const pedHeadGeo = geoCache.sphere(0.08, 7, 7);
+
+  const pedLegsInst = new THREE.InstancedMesh(pedLegsGeo, mats.navyTrim, maxPedestrians);
+  const pedTorsoInst = new THREE.InstancedMesh(pedTorsoGeo, mats.pedBodyMat, maxPedestrians);
+  const pedHeadInst = new THREE.InstancedMesh(pedHeadGeo, mats.pedSkinMat, maxPedestrians);
+  pedLegsInst.frustumCulled = false;
+  pedTorsoInst.frustumCulled = false;
+  pedHeadInst.frustumCulled = false;
+  pedTorsoInst.castShadow = !isLowEndMobile;
+
+  const shirtColors = [0xef4444, 0x3b82f6, 0x10b981, 0xf59e0b, 0xec4899, 0x8b5cf6, 0xf8fafc, 0x0ea5e9];
+  const skinColors = [0xfde6c4, 0xe8be94, 0xc98f65, 0x8d5524, 0xf3d1b0];
+
+  for (let i = 0; i < maxPedestrians; i++) {
+    const route = pedestrianRoutes[i % pedestrianRoutes.length];
+    const progress = ((i * 0.37) % 1);
+    const forward = i % 2 === 0;
+    pedestrians.push({
+      startX: route.sx,
+      startZ: route.sz,
+      endX: route.ex,
+      endZ: route.ez,
+      progress,
+      speed: 0.085 + (i % 5) * 0.014,
+      forward,
+      phaseOffset: i * 1.3,
+      zoneGroup: route.zoneGroup,
+    });
+
+    color.setHex(shirtColors[i % shirtColors.length]);
+    pedTorsoInst.setColorAt(i, color);
+    color.setHex(skinColors[i % skinColors.length]);
+    pedHeadInst.setColorAt(i, color);
+  }
+  if (pedTorsoInst.instanceColor) pedTorsoInst.instanceColor.needsUpdate = true;
+  if (pedHeadInst.instanceColor) pedHeadInst.instanceColor.needsUpdate = true;
+  worldGroup.add(pedLegsInst, pedTorsoInst, pedHeadInst);
+
+  // Drifting Overhead Clouds (up to 10 clouds, scaled dynamically in weather/quality loop)
   const clouds: AnimatedCloud[] = [];
-  const cloudCount = isLowEndMobile ? 5 : 8;
+  const cloudCount = 10;
   for (let i = 0; i < cloudCount; i++) {
     const cg = new THREE.Group();
-    const s = 1.1 + (i % 3) * 0.45;
+    const s = 1.15 + (i % 3) * 0.45;
     addPart(cg, geoCache.sphere(1.6, 8, 7), mats.cloudMat, 0, 0, 0, false, false);
     addPart(cg, geoCache.sphere(1.2, 8, 7), mats.cloudMat, -1.25, -0.25, 0.2, false, false);
     addPart(cg, geoCache.sphere(1.15, 8, 7), mats.cloudMat, 1.3, -0.2, -0.15, false, false);
     cg.scale.set(s * 1.4, s * 0.65, s);
-    cg.position.set(-55 + i * 16, 29 + (i % 3) * 3.2, -32 + (i % 4) * 18);
+    cg.position.set(-55 + i * 13.5, 28.5 + (i % 3) * 3.2, -34 + (i % 5) * 16.5);
     worldGroup.add(cg);
     clouds.push({
       mesh: cg,
-      speed: 0.75 + (i % 3) * 0.35,
+      speed: 0.72 + (i % 4) * 0.3,
     });
   }
 
-  // 11. Subtle Starfield Dome for Nighttime Sky
+  // Dynamic Rain LineSegments & Ground Splash Ripples
+  const rainMaxCount = isLowEndMobile ? 340 : 680;
+  const rainPositions = new Float32Array(rainMaxCount * 6);
+  for (let i = 0; i < rainMaxCount; i++) {
+    const rx = (Math.random() - 0.5) * 68;
+    const ry = Math.random() * 28;
+    const rz = (Math.random() - 0.5) * 54;
+    rainPositions[i * 6 + 0] = rx;
+    rainPositions[i * 6 + 1] = ry;
+    rainPositions[i * 6 + 2] = rz;
+    rainPositions[i * 6 + 3] = rx - 0.14;
+    rainPositions[i * 6 + 4] = ry - 0.85;
+    rainPositions[i * 6 + 5] = rz - 0.08;
+  }
+  const rainGeo = new THREE.BufferGeometry();
+  rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPositions, 3));
+  const rainLines = new THREE.LineSegments(rainGeo, mats.rainMat);
+  rainLines.frustumCulled = false;
+  rainLines.visible = false;
+  worldGroup.add(rainLines);
+
+  const splashCount = 44;
+  const splashGeo = new THREE.RingGeometry(0.14, 0.22, 12);
+  splashGeo.rotateX(-Math.PI / 2);
+  const rainSplashInst = new THREE.InstancedMesh(splashGeo, mats.puddleRippleMat, splashCount);
+  rainSplashInst.frustumCulled = false;
+  rainSplashInst.visible = false;
+  const rainSplashPositions: Array<{ x: number; z: number; phase: number }> = [];
+  for (let i = 0; i < splashCount; i++) {
+    rainSplashPositions.push({
+      x: ((i * 19.7) % 52) - 26,
+      z: ((i * 13.3) % 40) - 20,
+      phase: (i * 0.29) % 1,
+    });
+  }
+  worldGroup.add(rainSplashInst);
+
   const starCount = isLowEndMobile ? 90 : 180;
   const starPositions = new Float32Array(starCount * 3);
   for (let i = 0; i < starCount; i++) {
@@ -1019,5 +1551,16 @@ export function createCityWorldStatic(
     waterJet: plaza.waterJet,
     spireOrb: plaza.spireOrb,
     nightStars,
+    pedestrians,
+    pedLegsInst,
+    pedTorsoInst,
+    pedHeadInst,
+    districtTotems,
+    clickableDistrictMeshes,
+    rainLines,
+    rainPositions,
+    rainMaxCount,
+    rainSplashInst,
+    rainSplashPositions,
   };
 }

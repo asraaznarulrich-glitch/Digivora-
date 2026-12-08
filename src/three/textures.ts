@@ -13,6 +13,7 @@ export interface ProceduralTextures {
   windowWarmEmissive: THREE.CanvasTexture;
   contactShadow: THREE.CanvasTexture;
   rippleRing: THREE.CanvasTexture;
+  plotGrid: THREE.CanvasTexture;
   dispose: () => void;
 }
 
@@ -236,6 +237,26 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
   rippleRing.colorSpace = THREE.SRGBColorSpace;
   rippleRing.needsUpdate = true;
 
+  // 11. Plot Construction Snap Grid Overlay
+  const [pgCan, pgCtx] = makeCanvas(256, 256);
+  pgCtx.clearRect(0, 0, 256, 256);
+  pgCtx.fillStyle = 'rgba(16, 185, 129, 0.06)';
+  pgCtx.fillRect(0, 0, 256, 256);
+  pgCtx.strokeStyle = 'rgba(245, 196, 81, 0.55)';
+  pgCtx.lineWidth = 4;
+  pgCtx.strokeRect(2, 2, 252, 252);
+  pgCtx.strokeStyle = 'rgba(255, 255, 255, 0.25)';
+  pgCtx.lineWidth = 2;
+  pgCtx.beginPath();
+  pgCtx.moveTo(128, 0);
+  pgCtx.lineTo(128, 256);
+  pgCtx.moveTo(0, 128);
+  pgCtx.lineTo(256, 128);
+  pgCtx.stroke();
+  pgCtx.fillStyle = 'rgba(245, 196, 81, 0.85)';
+  pgCtx.fillRect(123, 123, 10, 10);
+  const plotGrid = finalizeTexture(pgCan, aniso, 6, 6);
+
   return {
     grass,
     parkLawn,
@@ -249,6 +270,7 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
     windowWarmEmissive,
     contactShadow,
     rippleRing,
+    plotGrid,
     dispose: () => {
       grass.dispose();
       parkLawn.dispose();
@@ -262,6 +284,7 @@ export function createProceduralTextures(maxAnisotropy: number): ProceduralTextu
       windowWarmEmissive.dispose();
       contactShadow.dispose();
       rippleRing.dispose();
+      plotGrid.dispose();
     },
   };
 }
