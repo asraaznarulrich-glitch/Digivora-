@@ -1,0 +1,6 @@
+{
+  "name": "DIGIVORA TYCOON",
+  "description": "A 3D stylized city-building and business simulation tycoon game.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
