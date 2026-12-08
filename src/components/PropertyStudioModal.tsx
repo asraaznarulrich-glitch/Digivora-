@@ -144,6 +144,9 @@ export const PropertyStudioModal: React.FC<Props> = ({projectId,propertyName,bal
       <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 bg-white px-3 py-2">
         <button onClick={()=>setMode('interior')} className={`rounded-lg px-3 py-2 text-xs font-bold ${mode==='interior'?'bg-[#0A1628] text-[#F5C451]':'bg-slate-100 text-slate-700'}`}>Intérieur</button>
         <button onClick={()=>setMode('exterior')} className={`rounded-lg px-3 py-2 text-xs font-bold ${mode==='exterior'?'bg-[#0A1628] text-[#F5C451]':'bg-slate-100 text-slate-700'}`}>Extérieur</button>
+        <button onClick={()=>{const c=cameraRef.current;if(c){c.position.applyAxisAngle(new THREE.Vector3(0,1,0),Math.PI/6);c.lookAt(0,0,0);}}} className="rounded-lg bg-slate-100 px-3 py-2 text-xs font-bold text-slate-700">Tourner la vue ↻</button>
+        <button onClick={()=>{const c=cameraRef.current;if(c){c.position.multiplyScalar(.86);c.lookAt(0,0,0);}}} className="rounded-lg bg-slate-100 px-3 py-2 text-xs font-bold text-slate-700">Zoom +</button>
+        <button onClick={()=>{const c=cameraRef.current;if(c){c.position.multiplyScalar(1.16);c.lookAt(0,0,0);}}} className="rounded-lg bg-slate-100 px-3 py-2 text-xs font-bold text-slate-700">Zoom −</button>
         <span className="ml-auto text-xs font-bold text-emerald-700">Solde : {balanceNow.toLocaleString('fr-FR')} Coins</span>
       </div>
       <div className="grid min-h-0 flex-1 grid-cols-1 md:grid-cols-[1fr_280px]">
