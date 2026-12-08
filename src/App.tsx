@@ -593,6 +593,7 @@ export default function App() {
         buildings={saveState.buildings}
         selectedPlotId={selectedPlotId}
         daylightMode={saveState.settings.daylightMode}
+        dayNightCycle={saveState.settings.dayNightCycle}
         showFloatingBadges={saveState.settings.showFloatingBadges}
         onSelectPlot={handleSelectPlot}
       />

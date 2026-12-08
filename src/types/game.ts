@@ -82,6 +82,7 @@ export interface GameSettings {
   autoCollect: boolean;
   showFloatingBadges: boolean;
   daylightMode: 'golden' | 'midday' | 'twilight';
+  dayNightCycle: boolean;
 }
 
 export interface SaveState {

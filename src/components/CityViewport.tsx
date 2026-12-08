@@ -19,18 +19,100 @@ interface CityViewportProps {
   buildings: PlacedBuilding[];
   selectedPlotId: string | null;
   daylightMode: GameSettings['daylightMode'];
+  dayNightCycle: boolean;
   showFloatingBadges: boolean;
   onSelectPlot: (plotId: string | null) => void;
 }
 
-// Pre-allocated math helpers (zero GC inside animation loop)
+// Pre-allocated math & color helpers (zero GC inside animation loop)
 const _vec3 = new THREE.Vector3();
 const _targetCameraPos = new THREE.Vector3(27, 23, 27);
 const _targetControlsLook = new THREE.Vector3(0, 0.5, 0);
+const _cA = new THREE.Color();
+const _cB = new THREE.Color();
+const _skyTarget = new THREE.Color();
+const _sunTarget = new THREE.Color();
+const _hemiSkyTarget = new THREE.Color();
+const _hemiGroundTarget = new THREE.Color();
+const _ambientTarget = new THREE.Color();
+
+interface LightingKeyframe {
+  phase: number; // 0..1
+  sky: number;
+  sunColor: number;
+  sunIntensity: number;
+  hemiSky: number;
+  hemiGround: number;
+  hemiIntensity: number;
+  ambientColor: number;
+  ambientIntensity: number;
+}
+
+const DAY_NIGHT_KEYFRAMES: LightingKeyframe[] = [
+  {
+    // 0.00 — Dawn
+    phase: 0.0,
+    sky: 0xfde2c8,
+    sunColor: 0xfdba74,
+    sunIntensity: 1.55,
+    hemiSky: 0xfecdd3,
+    hemiGround: 0x475569,
+    hemiIntensity: 0.65,
+    ambientColor: 0xfed7aa,
+    ambientIntensity: 0.24,
+  },
+  {
+    // 0.25 — Crisp Midday
+    phase: 0.25,
+    sky: 0xe0f2fe,
+    sunColor: 0xffffff,
+    sunIntensity: 2.25,
+    hemiSky: 0xbae6fd,
+    hemiGround: 0x526b52,
+    hemiIntensity: 0.85,
+    ambientColor: 0xf8fafc,
+    ambientIntensity: 0.32,
+  },
+  {
+    // 0.52 — Golden Sunset
+    phase: 0.52,
+    sky: 0xfec89a,
+    sunColor: 0xfb923c,
+    sunIntensity: 1.65,
+    hemiSky: 0xfde68a,
+    hemiGround: 0x4b4252,
+    hemiIntensity: 0.68,
+    ambientColor: 0xfdba74,
+    ambientIntensity: 0.26,
+  },
+  {
+    // 0.76 — Deep City Night
+    phase: 0.76,
+    sky: 0x0f1c33,
+    sunColor: 0x93c5fd,
+    sunIntensity: 0.72,
+    hemiSky: 0x1e3a8a,
+    hemiGround: 0x0f172a,
+    hemiIntensity: 0.42,
+    ambientColor: 0x3b82f6,
+    ambientIntensity: 0.16,
+  },
+];
+
+const DAY_NIGHT_CYCLE_SECONDS = 48;
 
 const MOOD_PALETTES: Record<
   GameSettings['daylightMode'],
-  { sky: number; sunColor: number; sunIntensity: number; hemiSky: number; hemiGround: number; hemiIntensity: number }
+  {
+    sky: number;
+    sunColor: number;
+    sunIntensity: number;
+    hemiSky: number;
+    hemiGround: number;
+    hemiIntensity: number;
+    ambientColor: number;
+    ambientIntensity: number;
+  }
 > = {
   golden: {
     sky: 0xdbeafe,
@@ -39,6 +121,8 @@ const MOOD_PALETTES: Record<
     hemiSky: 0x93c5fd,
     hemiGround: 0x4b634b,
     hemiIntensity: 0.75,
+    ambientColor: 0xfff7ed,
+    ambientIntensity: 0.26,
   },
   midday: {
     sky: 0xe0f2fe,
@@ -47,6 +131,8 @@ const MOOD_PALETTES: Record<
     hemiSky: 0xbae6fd,
     hemiGround: 0x526b52,
     hemiIntensity: 0.85,
+    ambientColor: 0xffffff,
+    ambientIntensity: 0.3,
   },
   twilight: {
     sky: 0x16243d,
@@ -55,6 +141,8 @@ const MOOD_PALETTES: Record<
     hemiSky: 0x3b82f6,
     hemiGround: 0x1e293b,
     hemiIntensity: 0.65,
+    ambientColor: 0x60a5fa,
+    ambientIntensity: 0.2,
   },
 };
 
@@ -96,7 +184,15 @@ function detectSoftwareWebGL(): boolean {
 
 export const CityViewport = React.forwardRef<CityViewportHandle, CityViewportProps>(
   function CityViewport(
-    { screenState, buildings, selectedPlotId, daylightMode, showFloatingBadges, onSelectPlot },
+    {
+      screenState,
+      buildings,
+      selectedPlotId,
+      daylightMode,
+      dayNightCycle,
+      showFloatingBadges,
+      onSelectPlot,
+    },
     ref,
   ) {
     const mountRef = useRef<HTMLDivElement | null>(null);
@@ -107,6 +203,7 @@ export const CityViewport = React.forwardRef<CityViewportHandle, CityViewportPro
     const buildingsRef = useRef(buildings);
     const selectedPlotRef = useRef(selectedPlotId);
     const daylightRef = useRef(daylightMode);
+    const dayNightCycleRef = useRef(dayNightCycle);
     const badgesRef = useRef(showFloatingBadges);
     const onSelectPlotRef = useRef(onSelectPlot);
 
@@ -114,6 +211,7 @@ export const CityViewport = React.forwardRef<CityViewportHandle, CityViewportPro
     buildingsRef.current = buildings;
     selectedPlotRef.current = selectedPlotId;
     daylightRef.current = daylightMode;
+    dayNightCycleRef.current = dayNightCycle;
     badgesRef.current = showFloatingBadges;
     onSelectPlotRef.current = onSelectPlot;
 
@@ -221,7 +319,13 @@ export const CityViewport = React.forwardRef<CityViewportHandle, CityViewportPro
         cameraAnimRef.current.active = false;
       });
 
-      // Balanced 3-Point Outdoor Lighting Rig (1 shadow caster)
+      // Balanced 3-Point Outdoor Lighting Rig + Dynamic Ambient Light
+      const ambientLight = new THREE.AmbientLight(
+        initialMood.ambientColor,
+        initialMood.ambientIntensity,
+      );
+      scene.add(ambientLight);
+
       const hemiLight = new THREE.HemisphereLight(
         initialMood.hemiSky,
         initialMood.hemiGround,
@@ -437,7 +541,7 @@ export const CityViewport = React.forwardRef<CityViewportHandle, CityViewportPro
       const clock = new THREE.Clock();
       let frameId = 0;
       let disposed = false;
-      let lastMoodKey = daylightRef.current;
+      let cycleElapsed = DAY_NIGHT_CYCLE_SECONDS * 0.22; // Start near bright morning
 
       function afterDraw(cb: () => void) {
         const gl = renderer.getContext() as WebGL2RenderingContext;
@@ -461,20 +565,73 @@ export const CityViewport = React.forwardRef<CityViewportHandle, CityViewportPro
         const rawDt = clock.getDelta();
         const dt = Math.min(rawDt, 0.05);
         const elapsed = clock.elapsedTime;
+        const lightDamp = 1 - Math.exp(-3.5 * dt);
 
-        // Apply lighting mood transitions if changed in settings
-        if (daylightRef.current !== lastMoodKey) {
-          lastMoodKey = daylightRef.current;
-          const p = MOOD_PALETTES[lastMoodKey];
-          (scene.background as THREE.Color).setHex(p.sky);
-          if (scene.fog instanceof THREE.FogExp2) {
-            scene.fog.color.setHex(p.sky);
+        if (dayNightCycleRef.current) {
+          // Advance dynamic day/night cycle smoothly
+          cycleElapsed = (cycleElapsed + dt) % DAY_NIGHT_CYCLE_SECONDS;
+          const phase = cycleElapsed / DAY_NIGHT_CYCLE_SECONDS;
+
+          // Locate surrounding keyframes for smooth wrap-around interpolation
+          let k0 = DAY_NIGHT_KEYFRAMES[DAY_NIGHT_KEYFRAMES.length - 1];
+          let k1 = DAY_NIGHT_KEYFRAMES[0];
+          for (let i = 0; i < DAY_NIGHT_KEYFRAMES.length; i++) {
+            const curr = DAY_NIGHT_KEYFRAMES[i];
+            const next = DAY_NIGHT_KEYFRAMES[(i + 1) % DAY_NIGHT_KEYFRAMES.length];
+            const nextPhase = i + 1 < DAY_NIGHT_KEYFRAMES.length ? next.phase : 1 + next.phase;
+            const adjPhase = phase < DAY_NIGHT_KEYFRAMES[0].phase ? phase + 1 : phase;
+            if (adjPhase >= curr.phase && adjPhase <= nextPhase) {
+              k0 = curr;
+              k1 = next;
+              const span = nextPhase - curr.phase || 1;
+              const alpha = THREE.MathUtils.clamp((adjPhase - curr.phase) / span, 0, 1);
+
+              _skyTarget.lerpColors(_cA.setHex(k0.sky), _cB.setHex(k1.sky), alpha);
+              _sunTarget.lerpColors(_cA.setHex(k0.sunColor), _cB.setHex(k1.sunColor), alpha);
+              _hemiSkyTarget.lerpColors(_cA.setHex(k0.hemiSky), _cB.setHex(k1.hemiSky), alpha);
+              _hemiGroundTarget.lerpColors(_cA.setHex(k0.hemiGround), _cB.setHex(k1.hemiGround), alpha);
+              _ambientTarget.lerpColors(_cA.setHex(k0.ambientColor), _cB.setHex(k1.ambientColor), alpha);
+
+              sunLight.intensity = THREE.MathUtils.lerp(k0.sunIntensity, k1.sunIntensity, alpha);
+              hemiLight.intensity = THREE.MathUtils.lerp(k0.hemiIntensity, k1.hemiIntensity, alpha);
+              ambientLight.intensity = THREE.MathUtils.lerp(k0.ambientIntensity, k1.ambientIntensity, alpha);
+              break;
+            }
           }
-          sunLight.color.setHex(p.sunColor);
-          sunLight.intensity = p.sunIntensity;
-          hemiLight.color.setHex(p.hemiSky);
-          hemiLight.groundColor.setHex(p.hemiGround);
-          hemiLight.intensity = p.hemiIntensity;
+
+          (scene.background as THREE.Color).lerp(_skyTarget, lightDamp);
+          if (scene.fog instanceof THREE.FogExp2) {
+            scene.fog.color.copy(scene.background as THREE.Color);
+          }
+          sunLight.color.lerp(_sunTarget, lightDamp);
+          hemiLight.color.lerp(_hemiSkyTarget, lightDamp);
+          hemiLight.groundColor.lerp(_hemiGroundTarget, lightDamp);
+          ambientLight.color.lerp(_ambientTarget, lightDamp);
+
+          // Arc sun/moon position smoothly across the sky
+          const sunAngle = phase * Math.PI * 2;
+          sunLight.position.set(
+            Math.cos(sunAngle) * 30,
+            Math.max(12, Math.abs(Math.sin(sunAngle)) * 34 + 12),
+            Math.sin(sunAngle) * 24,
+          );
+          rimLight.intensity = 0.35 + (1 - Math.abs(Math.sin(sunAngle))) * 0.25;
+        } else {
+          // Static preset mood when cycle is disabled
+          const p = MOOD_PALETTES[daylightRef.current];
+          (scene.background as THREE.Color).lerp(_skyTarget.setHex(p.sky), lightDamp);
+          if (scene.fog instanceof THREE.FogExp2) {
+            scene.fog.color.copy(scene.background as THREE.Color);
+          }
+          sunLight.color.lerp(_sunTarget.setHex(p.sunColor), lightDamp);
+          sunLight.intensity = THREE.MathUtils.lerp(sunLight.intensity, p.sunIntensity, lightDamp);
+          hemiLight.color.lerp(_hemiSkyTarget.setHex(p.hemiSky), lightDamp);
+          hemiLight.groundColor.lerp(_hemiGroundTarget.setHex(p.hemiGround), lightDamp);
+          hemiLight.intensity = THREE.MathUtils.lerp(hemiLight.intensity, p.hemiIntensity, lightDamp);
+          ambientLight.color.lerp(_ambientTarget.setHex(p.ambientColor), lightDamp);
+          ambientLight.intensity = THREE.MathUtils.lerp(ambientLight.intensity, p.ambientIntensity, lightDamp);
+          sunLight.position.lerp(_vec3.set(26, 36, 20), lightDamp);
+          rimLight.intensity = THREE.MathUtils.lerp(rimLight.intensity, 0.55, lightDamp);
         }
 
         // Sync 3D buildings & pending bursts

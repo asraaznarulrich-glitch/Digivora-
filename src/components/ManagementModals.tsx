@@ -245,18 +245,48 @@ export const ManagementModals: React.FC<ManagementModalsProps> = ({
             <section className="space-y-3">
               <div className="text-xs font-bold text-slate-500">Visuals & Gameplay</div>
               <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-3">
-                <div>
-                  <div className="text-sm font-semibold text-[#0A1628] mb-2">City Lighting</div>
+                <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+                  <div>
+                    <div className="text-sm font-semibold text-[#0A1628]">Dynamic Day/Night Cycle</div>
+                    <div className="text-xs text-slate-500">
+                      Gradually shift sky and ambient lighting over time
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdateSettings({ dayNightCycle: !saveState.settings.dayNightCycle })
+                    }
+                    className={`min-h-[34px] rounded-lg px-3 text-xs font-bold transition-colors cursor-pointer ${
+                      saveState.settings.dayNightCycle
+                        ? 'bg-[#0A1628] text-[#F5C451]'
+                        : 'bg-slate-200 text-slate-600'
+                    }`}
+                  >
+                    {saveState.settings.dayNightCycle ? 'On' : 'Off'}
+                  </button>
+                </div>
+
+                <div className={saveState.settings.dayNightCycle ? 'opacity-50' : ''}>
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-sm font-semibold text-[#0A1628]">Static Lighting Preset</span>
+                    {saveState.settings.dayNightCycle && (
+                      <span className="text-[11px] text-slate-500">Disabled while cycle is On</span>
+                    )}
+                  </div>
                   <div className="grid grid-cols-3 gap-2">
                     {(['golden', 'midday', 'twilight'] as const).map((mode) => (
                       <button
                         key={mode}
                         type="button"
+                        disabled={saveState.settings.dayNightCycle}
                         onClick={() => onUpdateSettings({ daylightMode: mode })}
-                        className={`min-h-[38px] rounded-lg border text-xs font-semibold capitalize transition-colors cursor-pointer ${
-                          saveState.settings.daylightMode === mode
-                            ? 'border-[#D4AF37] bg-[#0A1628] text-[#F5C451]'
-                            : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                        className={`min-h-[38px] rounded-lg border text-xs font-semibold capitalize transition-colors ${
+                          saveState.settings.dayNightCycle
+                            ? 'border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed'
+                            : saveState.settings.daylightMode === mode
+                              ? 'border-[#D4AF37] bg-[#0A1628] text-[#F5C451] cursor-pointer'
+                              : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100 cursor-pointer'
                         }`}
                       >
                         {mode}

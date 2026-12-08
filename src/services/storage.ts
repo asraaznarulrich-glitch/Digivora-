@@ -24,6 +24,7 @@ export function createInitialSaveState(): SaveState {
       autoCollect: false,
       showFloatingBadges: true,
       daylightMode: 'golden',
+      dayNightCycle: true,
     },
     lastSavedAt: Date.now(),
   };
